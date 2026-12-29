@@ -1,0 +1,22 @@
+# Per-user state and credentials
+.env
+.env.*
+!.env.example
+admin.json
+*.client.json
+*.gateway.json
+*.state/
+components.json
+runtime-status.json
+*.sqlite*
+*.log
+
+# Local builds and dependencies
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+/build/
+/dist/
+*.tgz
+*.zip

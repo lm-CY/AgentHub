@@ -2,6 +2,8 @@
 
 ## 使用方式
 
+AgentHub 自有部分采用 [The Unlicense](../LICENSE)。离线包另含第三方运行时。使用或转发前请阅读[第三方声明](../THIRD_PARTY_NOTICES.md)，并遵守其中的 Microsoft 可分发代码等适用条款。
+
 完整解压到本机普通目录。内置 Python 3.14.11、SQLite 和 Node.js 24.22.3。无需安装 Codex、系统 Python、Node、npm 或云端服务。安装包仅包含 AgentHub、适配器和运行环境。没有预置账号、授权、历史记录或模型。
 
 1. **预览**。在解压目录运行 `AgentHub.cmd demo`，只用临时演示数据。关闭终端即可退出。

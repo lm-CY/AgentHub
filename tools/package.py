@@ -1,9 +1,12 @@
 """Reproducibly package only reviewed source files, never a project/runtime directory."""
 import argparse, gzip, hashlib, io, json, tarfile, zipfile
 from pathlib import Path
-FILES = """ACCEPTANCE.md
+FILES = """.gitignore
+ACCEPTANCE.md
 AgentHub.cmd
+LICENSE
 README.md
+THIRD_PARTY_NOTICES.md
 WINDOWS-ACCEPTANCE.md
 adapters/codex/README.md
 adapters/codex/native-windows.mjs
@@ -116,7 +119,9 @@ def build_dsh(output,data):
     manifest = json.loads(data['adapters/dsh/package.json'])
     paths = ['package.json', *manifest['files']]
     assert manifest['version']=='0.2.0' and len(set(paths))==len(paths)
-    files = {'package/'+p:data['adapters/'+p if p in ('common.mjs','resource-tools.mjs') else 'adapters/dsh/'+p] for p in paths}
+    shared = {'common.mjs':'adapters/common.mjs', 'resource-tools.mjs':'adapters/resource-tools.mjs',
+              'LICENSE':'LICENSE', 'THIRD_PARTY_NOTICES.md':'THIRD_PARTY_NOTICES.md'}
+    files = {'package/'+p:data[shared.get(p,'adapters/dsh/'+p)] for p in paths}
     with output.open('xb') as dest, gzip.GzipFile(fileobj=dest,mode='wb',filename='',mtime=0) as gz:
         with tarfile.open(fileobj=gz,mode='w') as t:
             for name,value in files.items():

@@ -12,7 +12,25 @@ from pathlib import Path
 
 BASE=Path(__file__).resolve().parents[1]
 VERSION="0.2.0"
+NOTICES={
+ "cpython-license.rst":(
+  "https://raw.githubusercontent.com/python/cpython/v3.14.11/Doc/license.rst",
+  "8a7329b25131f64b2bea284155f0824876b1af9f4a2f970e6335751d97dfa6dd"),
+ "expat-COPYING.txt":(
+  "https://raw.githubusercontent.com/python/cpython/v3.14.11/Modules/expat/COPYING",
+  "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"),
+ "mpdecimal-COPYRIGHT.txt":(
+  "https://raw.githubusercontent.com/python/cpython-source-deps/mpdecimal-4.0.0/COPYRIGHT.txt",
+  "2713324211652ce4a60e6e21e54f9dc3004299e591b0933a352f1a89c5fb53c2"),
+ "zlib-ng-LICENSE.md":(
+  "https://raw.githubusercontent.com/python/cpython-source-deps/zlib-ng-2.2.5/LICENSE.md",
+  "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee"),
+ "openssl-LICENSE.txt":(
+  "https://raw.githubusercontent.com/openssl/openssl/openssl-3.5.10/LICENSE.txt",
+  "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a")
+}
 DEPS={
+ **NOTICES,
  "sqlite-dll-win-x64-3550000.zip":(
   "https://www.sqlite.org/2026/sqlite-dll-win-x64-3550000.zip",
   "7a33322371a02704554eace07eeb93d05f424533bd58ca4208c982d944e5e046"),
@@ -62,6 +80,9 @@ def copy_code(out):
         shutil.copyfile(source,target)
     for f in ('common.mjs','resource-tools.mjs'):
         shutil.copyfile(out/'app/adapters'/f, out/'app/adapters/dsh'/f)
+    for f in ('LICENSE','THIRD_PARTY_NOTICES.md'):
+        for dest in (out, out/'app', out/'app/adapters/dsh'):
+            shutil.copyfile(BASE/f, dest/f)
     for name in ('Install.cmd','AgentHub.cmd','WINDOWS.md'):
         shutil.copyfile(BASE/'windows'/name,out/name)
     guide=out/'WINDOWS.md'
@@ -108,6 +129,8 @@ def stage(out,cache):
     (runtime/'python/python314._pth').write_text("python314.zip\n.\n../../app\n",encoding='ascii')
     (runtime/'node').mkdir()
     for f in ('node.exe','LICENSE'):shutil.copyfile(cache/f,runtime/'node'/f)
+    (runtime/'notices').mkdir()
+    for f in NOTICES:shutil.copyfile(cache/f,runtime/'notices'/f)
     (runtime/'sources.json').write_text(json.dumps(DEPS,indent=2),encoding='utf-8')
     copy_code(out)
 
