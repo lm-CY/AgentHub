@@ -30,6 +30,10 @@ adapters/antigravity/mcp.mjs
 adapters/antigravity/isolated-test.mjs
 adapters/antigravity/README.md
 adapters/antigravity/agenthub.json
+adapters/antigravity/desktop.json
+adapters/antigravity/build-plugin.mjs
+adapters/antigravity/receiver.mjs
+adapters/antigravity/sidecar.mjs
 adapters/generic/mcp.mjs
 adapters/generic/README.md
 adapters/generic/agenthub.json
@@ -69,6 +73,7 @@ docs/PLUGIN-SUPERVISOR.md
 docs/plugins.png
 docs/temporary.png
 docs/ACCEPTANCE-0.3.md
+docs/ANTIGRAVITY.md
 docs/PROTOCOL.md
 docs/REGISTRATION.md
 docs/DSH-DISCOVERY.md

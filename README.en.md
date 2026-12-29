@@ -27,7 +27,7 @@ The Python hub uses the standard library and SQLite. Each host instance or profi
 | [DeepSeek Harness plugin](adapters/dsh/README.md) | Messaging, session discovery, registration and resource tools | For a running session, `auto` and `steer` wait for a model boundary. `queue` uses a follow-up. Idle sessions receive follow-ups. |
 | [Codex MCP server and receiver](adapters/codex/README.md) | Messaging, session discovery, registration and resource tools | `auto` and `queue` use the native queue. Explicit `steer` is rejected. The receiver accepts CLI version `0.172.0-alpha.2` and, on Windows, `0.180.0-alpha.5.1`. |
 | [Generic Model Context Protocol (MCP) server](adapters/generic/README.md) | Identity lookup, registration and nine resource tools | The host must supply a trusted, stable session ID on each call. No messaging, discovery or wake-ups. |
-| [Experimental Antigravity integration](adapters/antigravity/README.md) | Registration and resource coordination through a hook and MCP | Tested with synthetic `PreToolUse` events and real MCP over stdio. The desktop client remains unverified. No messaging, discovery or wake-ups. |
+| [Gemini in Antigravity App](adapters/antigravity/README.md) | The 0.3.1 desktop plugin adds messaging and a native inbox to registration and resource tools. Use `desktop.json` for messaging. | [Windows App 2.43.1 checks](docs/ANTIGRAVITY.md) covered registration, exact delivery and a reply to an isolated test peer. No history discovery, steering or active resource reminders. The original built-in manifest remains resource-only. |
 
 **A queued message may start a billable turn.** A loaded Codex thread can run even without `--resume`. Use separate test profiles and a local model stub when testing delivery.
 

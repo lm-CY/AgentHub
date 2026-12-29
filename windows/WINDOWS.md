@@ -17,7 +17,7 @@ AgentHub 自有部分采用 [The Unlicense](../LICENSE)。离线包另含第三�
 ## 各种组合
 
 - **只用 DSH**。直接使用自带的 DSH 网关。根据 [DSH 接入说明](../adapters/dsh/README.md)，把本版本目录的 app\adapters\dsh 插件接入原生宿主。该目录已包含 common.mjs 和 resource-tools.mjs。gatewayFile 指向私有数据目录的 dsh.client.json。网关暂时不在线时插件会重试。
-- **DSH 与 Antigravity**。无需 Codex。参考 [Antigravity 实验性接入](../adapters/antigravity/README.md)，单独创建 agy 实例，选择性配置该宿主的 PreToolUse 与 MCP。当前用于登记及资源协调；不提供 Antigravity 桌面消息投递或自动唤醒。只接受宿主提供的顶层身份，未验证的宿主版本可能拒绝接入。
+- **DSH 与 Antigravity**。无需 Codex。参考 [Gemini 桌面插件](../adapters/antigravity/README.md)，用 `desktop.json` 创建 agy 实例并构建桌面插件。内置 `--builtin antigravity` 只提供资源协作。两种方式选一种。
 - **Codex 可选**。需要时新增 codex 网关，按 [Codex 说明](../adapters/codex/README.md) 将 MCP 指向本包的 runtime\node\node.exe 和 app\adapters\codex\mcp.mjs，使用 codex.client.json。受管后台已负责启动接收器，不要重复启动。仅此接收器需要已安装并支持 queue 的 Codex CLI。缺失时可以给已注册会话留言，在线并兼容后再投。
 - **其他宿主**。参阅[通用 MCP](../adapters/generic/README.md)。只在可信宿主提供逐会话身份时开放资源工具。
 
@@ -31,6 +31,7 @@ $bin = Join-Path $data 'releases\0.3.0\runtime\python\python.exe'
 & $bin -B -X utf8 -m agenthub.supervisor status --data $data
 & $bin -B -X utf8 -m agenthub.supervisor stop --data $data
 # 仅首次添加该实例时执行需要的那一行
+# 下面这条用于仅资源模式。需要 Gemini 收发消息时请改用桌面插件说明。
 & $bin -B -X utf8 -m agenthub.supervisor add --data $data --tag agy --builtin antigravity --prefix AGY --name Antigravity
 & $bin -B -X utf8 -m agenthub.supervisor add --data $data --tag codex --prefix CDX --name 'Codex Desktop' --codex auto
 & $bin -B -X utf8 -m agenthub.supervisor open --data $data

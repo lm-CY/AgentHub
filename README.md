@@ -16,7 +16,9 @@ Windows x64 离线版内置运行环境。即使未安装 Codex 也能运行本�
 
 ![资源看板演示](docs/temporary.png)
 
-此版本按会话协作协议分配使用权，不能强制阻止任意 Shell、编辑器或未接入进程写文件。资源通知默认进入收件箱，主动唤醒需要双重选择。DSH 和 Codex 各提供九个资源操作。另有[通用资源 MCP](adapters/generic/README.md)和[实验性 Antigravity 资源接入](adapters/antigravity/README.md)，后者尚未完成真实客户端验收，不提供 Antigravity 桌面消息互投。
+此版本按会话协作协议分配使用权，不能强制阻止任意 Shell、编辑器或未接入进程写文件。资源通知默认进入收件箱，主动唤醒需要双重选择。DSH 和 Codex 各提供九个资源操作。另有[通用资源 MCP](adapters/generic/README.md)。
+
+**Gemini 桌面接入**。新增 [Antigravity App 插件 0.3.1](adapters/antigravity/README.md)。在 Windows 桌面版 2.43.1 中已验证前台会话登记、按 ID 收件和一次性回信。消息模式使用 `desktop.json`，原内置清单仍为资源专用。详见[联调记录](docs/ANTIGRAVITY.md)。
 
 ## 通讯录
 

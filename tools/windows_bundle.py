@@ -57,6 +57,8 @@ adapters/codex/mcp.mjs adapters/codex/queue-service.mjs adapters/codex/receiver-
 adapters/codex/receiver.mjs adapters/codex/README.md
 adapters/generic/mcp.mjs adapters/generic/README.md windows/receive.mjs
 adapters/antigravity/hook.mjs adapters/antigravity/mcp.mjs adapters/antigravity/tickets.mjs
+adapters/antigravity/desktop.json adapters/antigravity/build-plugin.mjs
+adapters/antigravity/receiver.mjs adapters/antigravity/sidecar.mjs
 adapters/antigravity/README.md""".split()
 
 
@@ -90,7 +92,7 @@ def copy_code(out):
     guide.write_text(guide.read_text(encoding='utf8').replace('](../','](app/'),encoding='utf8')
     for name in ('docs/RESOURCES.md','docs/PROTOCOL.md','docs/REGISTRATION.md','docs/resources.png','docs/address-book.png','README.md',
                  'README.en.md','docs/PLUGINS.md','docs/PLUGIN-SUPERVISOR.md','docs/plugins.png','docs/temporary.png',
-                 'docs/ACCEPTANCE-0.2.md','docs/ACCEPTANCE-0.3.md',
+                 'docs/ACCEPTANCE-0.2.md','docs/ACCEPTANCE-0.3.md','docs/ANTIGRAVITY.md',
                  'docs/DSH-LIST.md','docs/DSH-DISCOVERY.md','docs/MIGRATION.md','ACCEPTANCE.md','WINDOWS-ACCEPTANCE.md'):
         (out/'app/docs').mkdir(exist_ok=True)
         shutil.copyfile(BASE/name,out/'app'/name)
