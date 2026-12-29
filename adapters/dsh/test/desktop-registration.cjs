@@ -197,6 +197,15 @@ async function host(){
     await throughHost(b,'resource_release',change(queued.id));
     assert.equal((await throughHost(b,'resource_status',{resource_id})).resources[0].state,'FREE');
     console.log('PASS Desktop resource tools via native output validation: acquire, queue, renew, release, inbox, ack, confirm, cancel and status');
+    const {lease:post}=await throughHost(a,'resource_post',{name:'Search',purpose:'Change ranking',minutes:5,request_id:randomUUID()});
+    assert.equal(post.kind,'temporary');
+    const ticket=(await throughHost(b,'resource_acquire',{resource_id:post.resource_id,purpose:'Verify',request_id:randomUUID()})).lease;
+    assert.equal(ticket.state,'WAITING');
+    await throughHost(a,'resource_release',change(post.id));
+    assert.equal((await throughHost(b,'resource_confirm',change(ticket.id))).lease.state,'HELD');
+    await throughHost(b,'resource_release',change(ticket.id));
+    assert(!(await throughHost(a,'resource_status',{})).resources.some(r=>r.id===post.resource_id));
+    console.log('PASS Desktop native resource_post with numeric estimate, shared temporary card, handoff and auto-retirement');
     const receipt=await send();
     assert.equal(receipt.state,'delivered');
     await until(()=>calls.some(o=>o.id===b.id&&o.m.includes(receipt.id))&&b.status==='idle','B direct');
@@ -228,7 +237,7 @@ async function main(){
     }
     const [hp,gp]=sockets.map(s=>String(s.address().port));
     await Promise.all(sockets.map(s=>new Promise(ok=>s.close(ok))));
-    for(const args of [['init'],['add-instance','--name','dsh-test','--prefix','DSH','--hub-port',hp,'--gateway-port',gp,'--gateway-file',gw],
+    for(const args of [['init'],['add-instance','--builtin','dsh','--name','dsh-test','--prefix','DSH','--hub-port',hp,'--gateway-port',gp,'--gateway-file',gw],
                        ['export-client','--gateway-file',gw,'--client-file',client]]){
       const r=spawnSync(py,['-B','-m','agenthub.admin',...args,'--root',hub],{env,cwd:repo,windowsHide:true,timeout:9000});
       assert.equal(r.status,0,String(r.stderr));

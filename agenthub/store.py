@@ -42,7 +42,7 @@ def securefile(path, obj):
     with os.fdopen(fd,'w',encoding='utf-8') as f:
         json.dump(obj,f,ensure_ascii=False,indent=2); f.write('\n')
 def connection(root):
-    from . import resources
+    from . import resources, plugins
     p=Path(root)/'hub.sqlite3'
     need(p.is_file(),'NOT_INITIALIZED','Run admin init first',503)
     db=sqlite3.connect(str(p),timeout=10,isolation_level=None)
@@ -53,6 +53,8 @@ def connection(root):
         db.execute('PRAGMA synchronous=FULL')
         if scalar(db,"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sessions'"):
             resources.ensure_schema(db)
+            if not scalar(db,"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='plugin_bindings'"):
+                db.execute(plugins.SCHEMA)
         return db
     except BaseException:
         db.close()
@@ -97,7 +99,7 @@ CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,at REAL 
 """
 DEFAULTS={'schema':'1','version':'1','paused':'0','policy_ttl':'60','lease_seconds':'60','queue_ttl':'604800','queue_capacity':'1000','attempt_limit':'5','rate_count':'30','rate_seconds':'60','chain_limit':'8','purge_after':'604800','driver_ttl':'15'}
 def initialize(root):
-    from . import resources
+    from . import resources, plugins
     root=Path(root)
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     p=root/'hub.sqlite3'
@@ -107,6 +109,7 @@ def initialize(root):
     try:
         db.execute('PRAGMA journal_mode=WAL')
         db.executescript(SCHEMA)
+        db.execute(plugins.SCHEMA)
         resources.ensure_schema(db)
         adm=token()
         with transaction(db):

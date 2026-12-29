@@ -12,7 +12,7 @@
 <body>
 <header><div class="frame bar">
  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#126551"/><path d="M10 23V13l8-4 8 4v10l-8 4-8-4 16-10M10 13l8 4v10" fill="none" stroke="#beefce" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10" cy="23" r="3" fill="#fff"/><circle cx="26" cy="13" r="3" fill="#fff"/></svg>AgentHub</div>
- <nav aria-label="主导航"><button id="book" aria-current="page">通讯录</button><button id="pairs">通信授权</button><button id="resources">资源看板</button></nav>
+ <nav aria-label="主导航"><button id="book" aria-current="page">通讯录</button><button id="pairs">通信授权</button><button id="resources">资源看板</button><button id="plugins">接入插件</button></nav>
  <div class="mode"><span id="demo" hidden>演示数据</span><button id="runtime" disabled><i></i>运行状态</button></div>
 </div></header>
 <main class="frame">
@@ -31,11 +31,13 @@
   <div id="list" aria-live="polite"></div>
   <div class="foot"><span id="total"></span><span id="stamp"></span></div>
  </section>
+ <section id="plugin-list" aria-label="实例与插件能力" aria-live="polite" hidden></section>
  <section id="inventory" aria-label="资源列表" hidden>
   <div class="rollup" id="metrics" aria-label="按资源状态筛选"></div>
   <div class="panel">
    <div class="toolbar">
     <label class="search"><span id="resource-find"></span><input id="resource-query" type="search" placeholder="搜索资源、路径或会话" aria-label="搜索资源、路径或会话"></label>
+    <select id="resource-kind" aria-label="按资源类型筛选"><option value="">全部类型</option><option value="temporary">临时资源</option><option value="fixed">固定资源</option></select>
     <select id="resource-scope" aria-label="按资源分组筛选"></select>
     <select id="resource-state" aria-label="按资源状态筛选"></select>
     <button class="icon" id="resource-reload" aria-label="刷新资源" title="刷新资源"></button>
@@ -44,7 +46,7 @@
    <div class="foot"><span id="resource-total"></span><span id="resource-stamp"></span></div>
   </div>
  </section>
- <div class="bottom"><button id="help" class="quiet">如何让会话自行注册？</button><button id="resource-help" class="quiet" hidden>了解占用与交接规则</button><small>AgentHub 0.2.0</small></div>
+ <div class="bottom"><button id="help" class="quiet">如何让会话自行注册？</button><button id="resource-help" class="quiet" hidden>了解占用与交接规则</button><small>AgentHub 0.3.0</small></div>
 </main>
 <dialog id="dialog" aria-labelledby="caption">
  <div class="cap"><h2 id="caption"></h2><button class="icon" id="close" aria-label="关闭"></button></div>

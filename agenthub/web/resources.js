@@ -8,11 +8,14 @@ const resourcePanel=(()=>{
   const liveStates={running:'运行中',starting:'启动中',disabled:'未启用',retrying:'正在重试',missing:'组件缺失',stopped:'已停止'};
   const components={hub:'通信中枢',dsh:'DSH 网关',codex:'Codex 网关',receiver:'Codex 接收器',
     agy:'Antigravity 网关',antigravity:'Antigravity 网关'};
-  const query=$('resource-query'),scope=$('resource-scope'),state=$('resource-state');
+  const query=$('resource-query'),scope=$('resource-scope'),state=$('resource-state'),kind=$('resource-kind');
   const list=$('resource-list'), reload=$('resource-reload'), metrics=$('metrics');
   let snapshot=null, clockOffset=0, loading=false, previous='', lastRead=0;
   const all=()=>snapshot?.resources||[];
   const holders=r=>r.holders||[];
+  const temporary=r=>r.kind==='temporary';
+  const isLate=r=>temporary(r)&&holders(r).some(h=>h.overdue);
+  const subtitle=r=>(temporary(r)?'临时':'固定')+' · '+r.scope;
   const suspect=r=>holders(r).filter(h=>h.state==='SUSPECT');
   const paused=r=>r.blocked||r.state==='BLOCKED';
   const busy=r=>Boolean(holders(r).length||r.offers.length||r.queue.length);
@@ -44,7 +47,7 @@ const resourcePanel=(()=>{
     return b;
   }
   function badgeLine(r){
-    const parts=[r.overlap_busy&&r.state==='FREE'?pill('OVERLAP','路径占用'):pill(r.state)];
+    const parts=[isLate(r)?pill('LATE','已超时'):r.overlap_busy&&r.state==='FREE'?pill('OVERLAP','路径占用'):pill(r.state)];
     if(paused(r)&&r.state!=='BLOCKED')parts.push(pill('BLOCKED'));
     if(r.state!=='SUSPECT'&&suspect(r).length)parts.push(pill('SUSPECT'));
     return el('div','hstack res-badges',...parts);
@@ -58,10 +61,10 @@ const resourcePanel=(()=>{
     ];
     metrics.replaceChildren(...counts.map(([key,label,n])=>{
       const b=btn(el('span','',label),'metric '+(key||'total'),()=>{
-        query.value='';scope.value='';state.value=key;draw();
+        reset();state.value=key;draw();
       });
       b.append(el('strong','',String(n)));
-      b.setAttribute('aria-pressed',String(state.value===key&&!scope.value&&!query.value));
+      b.setAttribute('aria-pressed',String(state.value===key&&!scope.value&&!query.value&&!kind.value));
       return b;
     }));
     const current=scope.value;
@@ -70,6 +73,7 @@ const resourcePanel=(()=>{
     if(groups.includes(current))scope.value=current;
   }
   function matches(r){
+    if(kind.value&&(temporary(r)?'temporary':'fixed')!==kind.value)return false;
     if(scope.value&&r.scope!==scope.value)return false;
     const s=state.value;
     if(s==='queue'&&!r.queue.length&&!r.offers.length)return false;
@@ -79,14 +83,15 @@ const resourcePanel=(()=>{
     if(s==='OFFERED'&&!r.offers.length)return false;
     if(s==='FREE'&&(r.state!=='FREE'||r.overlap_busy))return false;
     if(s==='OVERLAP'&&!r.overlap_busy)return false;
+    if(s==='LATE'&&!isLate(r))return false;
     const q=query.value.trim().toLocaleLowerCase();
     return !q||[r.name,r.id,r.scope,...r.paths,
       ...r.members.flatMap(uid=>[titleOf(uid),shortOf(uid)]),
-      ...[...holders(r),...r.offers,...r.queue].map(who)].some(x=>x.toLocaleLowerCase().includes(q));
+      ...[...holders(r),...r.offers,...r.queue].flatMap(e=>[who(e),e.purpose||''])].some(x=>x.toLocaleLowerCase().includes(q));
   }
   function resourceRow(r){
     const active=holders(r),first=suspect(r)[0]||active[0];
-    const resource=btn(el('span','stack',shorten('strong',r.name),shorten('small',r.scope)),'resource-title',()=>detail(r));
+    const resource=btn(el('span','stack',shorten('strong',r.name),shorten('small',subtitle(r))),'resource-title',()=>detail(r));
     const count=active.length>1?' 等 '+active.length+' 人':'';
     const owner=first?el('div','stack',shorten('span',who(first)+count),shorten('small',first.purpose||modes[first.mode])):
       el('span','dim',r.offers.length?'已为队首保留':paused(r)?'暂停分配':r.overlap_busy?'检查关联资源':'无人占用');
@@ -96,29 +101,34 @@ const resourcePanel=(()=>{
         shorten('small',[r.offers.length&&r.offers.length+' 人待接管',r.queue.length&&r.queue.length+' 人排队'].filter(Boolean).join(' · '))):
       el('span','dim','暂无预约');
     const expiring=[...active,...r.offers].filter(x=>x.expires).sort((a,b)=>a.expires-b.expires)[0];
-    const remaining=suspect(r).length?el('span','warn','需人工核实'):
+    const estimate=temporary(r)&&expiring?.state==='HELD';
+    const remaining=estimate?el('div','stack',el('span','estimate',new Date(expiring.expires*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})),
+      el('small','',isLate(r)?'可协商延期':'预计结束')):
+      suspect(r).length?el('span','warn','需人工核实'):
       expiring?el('div','stack',countdown(expiring.expires),el('small','',expiring.state==='OFFERED'?'接管剩余':'租约剩余')):el('span','dim','—');
     const cell=(caption,content)=>el('div','cell',el('small','mobile-caption',caption),content);
     const view=btn('查看','link',()=>detail(r));
-    const row=el('div','resource-row',resource,badgeLine(r),cell('占用会话',owner),cell('下一位',next),cell('最近时限',remaining),view);
+    const row=el('div','resource-row',resource,badgeLine(r),cell('占用会话',owner),cell('下一位',next),cell(estimate?'预计结束':'最近时限',remaining),view);
+    row.dataset.kind=temporary(r)?'temporary':'fixed';
+    if(estimate)remaining.title=timestamp(expiring.expires);
     row.setAttribute('role','listitem');
     return row;
   }
   function reset(){
-    query.value='';scope.value='';state.value='';
+    query.value='';scope.value='';state.value='';kind.value='';
   }
   function draw(){
     summary();
     const visible=all().filter(matches).sort((a,b)=>
       (weight[a.state]-weight[b.state])||a.scope.localeCompare(b.scope,'zh')||a.name.localeCompare(b.name,'zh'));
-    const header=el('div','resource-row head',...['资源 / 分组','状态','占用会话 / 用途','下一位','最近时限',''].map(x=>el('span','',x)));
+    const header=el('div','resource-row head',...['资源 / 类型与分组','状态','占用会话 / 用途','下一位','最近时限',''].map(x=>el('span','',x)));
     header.setAttribute('role','presentation');
     list.replaceChildren(header,...visible.map(resourceRow));
     if(!visible.length){
       const empty=all().length===0;
       list.append(el('div','empty',icon('box'),el('div','',el('strong','',empty?'还没有登记资源':'没有匹配的资源')),
-        txt(empty?'添加共享模块、工作目录或设备，指定可以预约的会话。':'请尝试其他名称或筛选条件。'),
-        btn(empty?'登记第一个资源':'清除筛选','secondary',()=>{if(empty)edit();else{reset();draw();}})));
+        txt(empty?'请在会话中让 Agent 为当前任务临时挂牌，或在这里登记长期使用的固定资源。':'请尝试其他名称或筛选条件。'),
+        btn(empty?'登记固定资源':'清除筛选','secondary',()=>{if(empty)edit();else{reset();draw();}})));
     }
     $('resource-total').textContent='共 '+visible.length+' 项资源';
   }
@@ -130,8 +140,8 @@ const resourcePanel=(()=>{
   }
   function renderPanel(){
     $('title').textContent='资源看板';
-    $('lead').textContent='查看谁在使用资源、谁在排队。会话自行申请和交接，管理员设置权限并处理异常。';
-    $('add').replaceChildren(icon('add'),'登记资源');
+    $('lead').textContent='会话可自行挂牌、预约和交接临时资源。固定资源由管理员登记。看板不会锁定文件。';
+    $('add').replaceChildren(icon('add'),'登记固定资源');
     $('add').onclick=()=>edit();
     $('add').disabled=!snapshot;
     if(snapshot)draw();
@@ -174,22 +184,27 @@ const resourcePanel=(()=>{
     previous='';lastRead=0;
   }
   function resourceTitle(r){
-    return el('div','res-title',el('div','stack',el('strong','',r.name),el('small','',r.scope)),badgeLine(r));
+    return el('div','res-title',el('div','stack',el('strong','',r.name),el('small','',subtitle(r))),badgeLine(r));
   }
   function entryCard(r,e,index=0){
-    const overdue=e.state==='SUSPECT',offer=e.state==='OFFERED';
+    const overdue=e.state==='SUSPECT',offer=e.state==='OFFERED',estimate=temporary(r)&&e.state==='HELD';
     const info=el('div','entry',
       el('div','entry-title',el('strong','',index?index+'. '+who(e):who(e)),el('small','',modes[e.mode]||e.mode)),
       e.purpose?txt(e.purpose):null,
       e.created?textLine(index?'预约时间':'申请时间',timestamp(e.created)):null,
-      e.expires?textLine(overdue?'原到期时间':offer?'接管截止':'租约到期',timestamp(e.expires)):null,
+      e.expires?textLine(estimate?'预计结束':overdue?'原到期时间':offer?'接管截止':'租约到期',timestamp(e.expires)):null,
       e.note?textLine('交接说明',e.note):null);
-    if(overdue)info.append(btn('核实并释放','warn',()=>clear(r,e)));
+    if(overdue||estimate&&e.overdue)info.append(btn('核实并释放','warn',()=>clear(r,e)));
     return info;
   }
   function detail(r){
     modal('资源详情',resourceTitle(r),resourceCode(r));
     const body=$('form');
+    if(temporary(r)){
+      body.append(textLine('挂牌会话',titleOf(r.creator_uid)+' · '+shortOf(r.creator_uid)),
+        txt('会话自行协调，预计时间仅供参考。最后一位释放且无人等候时自动撤牌。'));
+      if(isLate(r))body.append(el('div','notice caution','已超过预计时间。原会话仍可延期或释放。若原会话失联，可核实任务已停止后再清理。'));
+    }
     if(r.description)body.append(txt(r.description));
     if(r.paths.length)body.append(section('覆盖路径',...r.paths.map(p=>el('code','filepath',p))));
     if(r.conflicts.length){
@@ -202,14 +217,19 @@ const resourcePanel=(()=>{
     if(r.offers.length)body.append(section('等待确认接管 · '+r.offers.length,...r.offers.map(e=>entryCard(r,e))));
     if(r.queue.length)body.append(section('预约顺序 · '+r.queue.length,...r.queue.map((e,i)=>entryCard(r,e,e.position||i+1))));
     if(!busy(r))body.append(txt('目前没有占用、接管邀请或排队预约。'));
-    const settings=section('分配规则',
+    const settings=temporary(r)?section('预约与交接',
+      textLine('接管期限',duration(r.offer_seconds)),textLine('交接通知','资源收件箱')):section('分配规则',
       textLine('并发容量',String(r.capacity)),textLine('租约时长',duration(r.lease_seconds)),
       textLine('接管期限',duration(r.offer_seconds)),textLine('交接通知',r.wake?'收件箱，可申请主动通知':'仅收件箱'));
     body.append(settings);
-    const people=section('授权成员 · '+r.members.length);
+    const people=section((temporary(r)?'可见会话':'授权成员')+' · '+r.members.length);
     for(const uid of r.members)people.append(textLine(shortOf(uid),titleOf(uid)));
     if(!r.members.length)people.append(txt('未授予任何会话使用权。'));
     body.append(people);
+    if(temporary(r)){
+      $('actions').append(btn('知道了','primary',closeDialog));
+      return;
+    }
     if(!busy(r))$('actions').append(btn('删除资源','warn',()=>confirmResource(r,'delete')));
     $('actions').append(btn(paused(r)?'恢复分配':'暂停分配','secondary',()=>confirmResource(r,paused(r)?'unblock':'block')),
       btn('管理成员与规则','primary',()=>edit(r)));
@@ -220,7 +240,7 @@ const resourcePanel=(()=>{
   function clear(r,e){
     const checked=el('input');checked.type='checkbox';
     const note=input('仅供管理员留存，不会代原会话发信');note.maxLength=220;
-    modal('核实过期占用',resourceTitle(r),
+    modal(temporary(r)?'核实超时挂牌':'核实过期占用',resourceTitle(r),
       meta('待核实的原使用者',who(e)),txt('请先检查后台命令、文件写入和设备是否已停止。解除占用后，排队者可能立即收到接管邀请。'),
       field('核实记录（可选）',note),el('label','direction-option',checked,'已核实原任务停止，资源可以安全交接'));
     const submit=actions('确认安全释放',()=>update({action:'clear',id:r.id,version:r.version,lease_id:e.id,confirmed:checked.checked,note:note.value.trim()},'已解除过期占用'),'danger');
@@ -271,7 +291,7 @@ const resourcePanel=(()=>{
     members.append(counter);
     if(candidates.length>5)members.append(search);
     members.append(people,txt('仅选中的会话可以申请使用。资源授权与通信授权分开。'));
-    modal(r?'管理成员与规则':'登记资源',r?resourceTitle(r):field('资源名称',name));
+    modal(r?'管理成员与规则':'登记固定资源',r?resourceTitle(r):field('资源名称',name));
     const body=$('form');
     if(!r)body.append(field('分组',group),field('覆盖路径（可选）',paths),el('small','','分组、名称和路径保存后无法更改。不同分组也会检查路径重叠。'));
     body.append(field('说明（可选）',description),members,
@@ -307,10 +327,11 @@ const resourcePanel=(()=>{
   }
   function help(){
     modal('占用与交接规则',
-      section('1　管理员登记资源',txt('指定分组、覆盖的路径和可使用的会话。资源协调依赖参与者遵守约定，不会拦截外部编辑器或任意命令。')),
-      section('2　会话申请和预约',txt('在已授权会话里提出申请。占用冲突时可预约，排队期间可以继续处理其他工作。')),
-      section('3　释放和确认接管',txt('原持有人释放时可以附交接说明。接收说明需要相应方向的通信授权。轮到下一位后，需在时限内确认接管。通知默认进入资源收件箱。')),
-      section('4　处理失联',txt('租约过期后先核实原操作是否停止。确认安全时，管理员可以在资源详情中解除过期占用。')));
+      section('临时资源 · 会话自己挂牌',txt('在已登记会话中说「请用 AgentHub 给搜索模块挂个临时牌，我要调整排序，预计 20 分钟」。已有同名牌时，请先查看并预约。'),
+        txt('超过预计时间仍可延期或主动释放。等候者可以协商交接，最后一位释放且无人等候时自动撤牌。')),
+      section('固定资源 · 管理员登记',txt('指定分组、覆盖的路径和可使用的会话。资源协调依赖参与者遵守约定，不会拦截外部编辑器或任意命令。')),
+      section('释放和确认接管',txt('在有权查看资源的会话中发起预约。原持有人释放时可以附交接说明。接收说明需要相应方向的通信授权。轮到下一位后，需在时限内确认接管。通知默认进入资源收件箱。')),
+      section('处理失联',txt('固定资源租约过期后需人工核实。确认原操作已停止后，管理员可以在资源详情中解除过期占用。')));
     $('actions').append(btn('知道了','primary',closeDialog));
   }
   function runtime(){
@@ -328,7 +349,7 @@ const resourcePanel=(()=>{
     if(!parts.length)host.append(txt(db.demo?'演示模式使用临时数据库，没有连接真实后台。':'当前通讯录没有收到后台组件的运行信息。'));
     const receivers=section('接收器',txt('接收器有响应不代表每个会话都在运行。'));
     if(!db.instances.length)receivers.append(txt('暂无已接入的实例。'));
-    for(const i of db.instances)receivers.append(textLine(instanceName(i),db.demo?'演示实例':i.driver_recent?'近期有响应':'未收到近期心跳'));
+    for(const i of db.instances)receivers.append(textLine(instanceName(i),receiverStatus(i)));
     modal('运行状态',host,receivers);
     $('actions').append(btn('刷新状态','secondary',refreshRuntime),btn('关闭面板','primary',closeDialog));
   }
@@ -347,8 +368,8 @@ const resourcePanel=(()=>{
   }
   glyph.box='M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5';
   scope.append(option('全部分组',''));
-  state.append(option('全部状态',''),...Object.entries(states).map(([k,v])=>option(v,k)),option('排队或待接管','queue'),option('关联路径占用','OVERLAP'));
-  for(const x of [scope,state])x.onchange=()=>{if(snapshot)draw();};
+  state.append(option('全部状态',''),...Object.entries(states).map(([k,v])=>option(v,k)),option('临时已超时','LATE'),option('排队或待接管','queue'),option('关联路径占用','OVERLAP'));
+  for(const x of [kind,scope,state])x.onchange=()=>{if(snapshot)draw();};
   query.oninput=()=>{if(snapshot)draw();};
   $('resource-find').append(icon('find'));reload.append(icon('reload'));
   reload.onclick=()=>load(true);

@@ -51,7 +51,7 @@ test('native throw is uncertain and no second attempt; flush false/throw/timeout
 });
 test('model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context',async()=>{
   const f=fixture(), calls=[];installTools(f.ctx,x=>x,async()=>({rpc(op,id,args){calls.push({op,id,args});return op==='list'?[]:{ok:true};}}));
-  assert.equal(f.tools.size,14);for(const t of f.tools.values())if(!t.name.startsWith('agenthub_resource_'))await t.execute({display:'same',workspace:'ws',query:'q',to:'dest',body:'data',request_id:'r',ref:'ref',native:'victim',sender:'victim',gatewayFile:'evil',token:'evil'}, {agent:f.a});
+  assert.equal(f.tools.size,15);for(const t of f.tools.values())if(!t.name.startsWith('agenthub_resource_'))await t.execute({display:'same',workspace:'ws',query:'q',to:'dest',body:'data',request_id:'r',ref:'ref',native:'victim',sender:'victim',gatewayFile:'evil',token:'evil'}, {agent:f.a});
   assert.equal(calls.length,6);for(const c of calls){assert.equal(c.id,f.a.id);for(const k of ['native','sender','gatewayFile','token'])assert(!(k in c.args));}
   assert.throws(()=>callerIdentity(f.ctx,{agent:{...f.a,session:{...f.a.session,header:{origin:'subagent'}}}}));assert.throws(()=>callerIdentity(f.ctx,{}));
 });

@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "id": "codex",
+  "name": "Codex",
+  "prefix": "CDX",
+  "version": "0.3.0",
+  "receiver": "managed",
+  "capabilities": {
+    "identity": true,
+    "discovery": true,
+    "send": true,
+    "receive": true,
+    "steer": false,
+    "resources": true,
+    "wake": true
+  }
+}

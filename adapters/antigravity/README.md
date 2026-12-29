@@ -13,7 +13,7 @@
 
 ## 可选配置
 
-1. 参考[通用 MCP 的安装说明](../generic/README.md)，为这个宿主单独创建 `--tag agy --name Antigravity --prefix AGY`。准备一个空的专用票据目录，例如 `C:\AgentHubPrivate\agy-tickets`。Windows 需保证目录 ACL 仅受信用户可读写，避开公共或同步目录。Unix 目录权限应为 0700。每个 Profile 单独建目录，不能共享。
+1. 参考[通用 MCP 的安装说明](../generic/README.md)，为这个宿主单独创建 `--tag agy --builtin antigravity --name Antigravity --prefix AGY`。准备一个空的专用票据目录，例如 `C:\AgentHubPrivate\agy-tickets`。Windows 需保证目录 ACL 仅受信用户可读写，避开公共或同步目录。Unix 目录权限应为 0700。每个 Profile 单独建目录，不能共享。
 2. 下例用 `C:\AgentHubBundle` 代表当前安装版本目录，用 `C:\AgentHubPrivate` 代表私有状态目录。把两者替换为真实绝对路径，保持同一客户端和票据目录。命令路径含空格时按宿主的 shell 规则加引号。
 3. 在可信测试工作区，按所用客户端的说明把以下服务器条目合并到 `mcp_config.json` 的 `mcpServers` 中。保留原有配置。
 

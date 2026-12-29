@@ -8,7 +8,7 @@ The Unlicense covers only original AgentHub material that the project has the ri
 
 源码包和独立 DSH 插件包都不含运行时或宿主软件。DSH 插件从宿主加载 `@deepseek-ai/dsh-tools` 和 `@deepseek-ai/dsh-llm`。DSH、Codex、Antigravity 及其他可选宿主由使用者自行提供。项目名仅用于说明兼容性。
 
-## Windows x64 离线包 0.2.0
+## Windows x64 离线包 0.3.0
 
 以下路径从解压根目录算起。下载地址及 SHA-256 记录在 `runtime/sources.json`，可在源码的 `tools/windows_bundle.py` 中核对。
 

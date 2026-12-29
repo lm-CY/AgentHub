@@ -8,6 +8,7 @@ import json
 import ntpath
 import os
 import re
+import unicodedata
 
 from . import store as st
 
@@ -57,16 +58,27 @@ CREATE INDEX IF NOT EXISTS resource_notice_inbox ON resource_notices(target,read
 CREATE INDEX IF NOT EXISTS resource_notice_jobs ON resource_notices(delivery,target);
 CREATE INDEX IF NOT EXISTS resource_notice_ticket ON resource_notices(lease_id);
 CREATE TABLE IF NOT EXISTS resource_version_1(ready INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS resource_temporary(
+  resource TEXT PRIMARY KEY REFERENCES resources(id), creator_uid TEXT NOT NULL REFERENCES sessions(uid),
+  topic TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS resource_temp_topic ON resource_temporary(topic);
+CREATE TABLE IF NOT EXISTS resource_temp_grants(
+  resource TEXT NOT NULL REFERENCES resource_temporary(resource), uid TEXT NOT NULL REFERENCES sessions(uid),
+  generation INTEGER NOT NULL, PRIMARY KEY(resource,uid)
+);
+CREATE TABLE IF NOT EXISTS resource_version_2(ready INTEGER NOT NULL);
 COMMIT;
 """
 
 
 def ensure_schema(db):
-    if not st.scalar(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_version_1'"):
+    if not st.scalar(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_version_2'"):
         db.executescript(SCHEMA)
 
 
 AGENT_KEYS = {
+    "post": {"name", "scope", "purpose", "minutes", "request_id"},
     "status": {"resource_id"},
     "inbox": set(),
     "ack": {"notification_id"},
@@ -86,6 +98,28 @@ OPERATOR_KEYS = {
 LIVE = "('HELD','OFFERED','SUSPECT','WAITING')"
 RESERVED = "('HELD','OFFERED','SUSPECT')"
 LEASE_SQL = """SELECT l.*,s.short,s.display FROM resource_leases l JOIN sessions s ON s.uid=l.uid"""
+# Fixed resource membership is managed explicitly. A temporary sign is shared
+# only with the creator's outgoing contacts at posting time, while that *same*
+# grant is still in force. Neither posting nor joining creates a new grant.
+MEMBERS = """(
+    SELECT resource,uid FROM resource_members
+    UNION ALL
+    SELECT t.resource,t.creator_uid FROM resource_temporary t
+      JOIN sessions s ON s.uid=t.creator_uid AND s.state='active'
+    UNION ALL
+    SELECT m.resource,m.uid FROM resource_temp_grants m
+      JOIN resource_temporary t ON t.resource=m.resource
+      JOIN sessions owner ON owner.uid=t.creator_uid AND owner.state='active'
+      JOIN sessions member ON member.uid=m.uid AND member.state='active'
+      JOIN grants g ON g.source=t.creator_uid AND g.target=m.uid
+      JOIN grant_generations v ON v.source=g.source AND v.target=g.target AND v.generation=m.generation
+)"""
+MAX_POSTS = 16
+# Hide even old handoff notices when their temporary audience is revoked.
+NOTICE_VISIBLE = f"""(
+    NOT EXISTS (SELECT 1 FROM resource_temporary WHERE resource=n.resource)
+    OR EXISTS (SELECT 1 FROM {MEMBERS} m WHERE m.resource=n.resource AND m.uid=n.target)
+)"""
 MSG = {
     'OFFERED': '轮到你接管。请查看资源状态，在到期前确认接管，未确认前不得使用。',
     'EXPIRED': '已错过接管期限，如仍需要请重新预约。',
@@ -151,7 +185,7 @@ def _overlap(left, right):
 
 
 def _member(db, rid, uid):
-    return bool(st.scalar(db, 'SELECT 1 FROM resource_members WHERE resource=? AND uid=?', (rid, uid)))
+    return bool(st.scalar(db, f'SELECT 1 FROM {MEMBERS} WHERE resource=? AND uid=?', (rid, uid)))
 
 
 def _authorized(db, rid, uid):
@@ -169,7 +203,8 @@ def _touch(db, rid):
 
 
 def _graphs(db):
-    defs = {r['id']:r for r in db.execute("SELECT * FROM resources WHERE retired=0 ORDER BY name_key")}
+    defs = {r['id']:r for r in db.execute("""SELECT r.*,t.creator_uid FROM resources r
+             LEFT JOIN resource_temporary t ON t.resource=r.id WHERE retired=0 ORDER BY name_key""")}
     edges = defaultdict(set)
     for rid, other in db.execute('SELECT resource,other FROM resource_conflicts'):
         edges[rid].add(other)
@@ -186,7 +221,7 @@ def _public_note(db, row, viewer):
     return ''
 
 
-def _entry(db,row,viewer,position=None):
+def _entry(db,row,viewer,now,temporary,position=None):
     own = viewer is None or viewer==row['uid']
     visible = own or st.active_pair(db, viewer, row['uid'])
     return dict(
@@ -194,6 +229,8 @@ def _entry(db,row,viewer,position=None):
         uid=row['uid'] if visible else None, short=row['short'] if visible else None,
         display=row['display'] if visible else '其他成员',
         state=row['state'], mode=row['mode'], created=row['created'], expires=row['expires'],
+        kind='temporary' if temporary else 'fixed',
+        overdue=temporary and row['state']=='HELD' and row['expires']<=now,
         purpose=row['purpose'] if own or _generation(db,row['uid'],viewer) is not None else '',
         position=position, generation=row['generation'], note=_public_note(db,row,viewer),
         wake=bool(row['wake']), mine=row['uid']==viewer
@@ -203,7 +240,8 @@ def _entry(db,row,viewer,position=None):
 def _list(db,now,viewer=None,resource_id=None):
     defs,edges=_graphs(db)
     members=defaultdict(list)
-    for rid,uid in db.execute('SELECT resource,uid FROM resource_members ORDER BY resource,uid'):
+    for rid,uid in db.execute(f"""SELECT m.resource,m.uid FROM {MEMBERS} m
+                              JOIN resources r ON m.resource=r.id WHERE r.retired=0 ORDER BY m.resource,m.uid"""):
         members[rid].append(uid)
     leases=defaultdict(list)
     for row in db.execute(LEASE_SQL+f' WHERE l.state IN {LIVE} ORDER BY l.seq'):
@@ -215,13 +253,16 @@ def _list(db,now,viewer=None,resource_id=None):
         if viewer is not None and viewer not in members[rid]:
             continue
         item={k:d[k] for k in ('name','scope','id','description','capacity','lease_seconds','offer_seconds','version')}
+        creator=d['creator_uid']
+        item['kind']='temporary' if creator else 'fixed'
+        item['creator_uid']=creator if creator and (viewer is None or viewer==creator or st.active_pair(db,viewer,creator)) else None
         item.update(paths=json.loads(d['paths']),wake=bool(d['wake']),blocked=bool(d['blocked']),
                     holders=[],queue=[],offers=[],conflicts=[])
         if viewer is None:
             item['members']=members[rid]
         for row in leases[rid]:
             key={'WAITING':'queue','OFFERED':'offers'}.get(row['state'],'holders')
-            item[key].append(_entry(db,row,viewer,len(item[key])+1 if key=='queue' else None))
+            item[key].append(_entry(db,row,viewer,now,bool(creator),len(item[key])+1 if key=='queue' else None))
         blockers=[other for other in edges[rid] if defs[other]['blocked'] or leases[other]]
         item['conflicts']=sorted(other for other in blockers if viewer is None or viewer in members[other])
         item['overlap_busy']=bool(blockers)
@@ -327,6 +368,11 @@ def _schedule(db,now,direct_seq=None):
         state='HELD' if direct_seq==row['seq'] else 'OFFERED'
         _transition(db,row,state,now)
         taken.append(dict(row,state=state))
+    # Hide finished signs. Leave their request records intact so a late retry
+    # cannot create a second sign or accidentally claim a namesake.
+    occupied={row['resource'] for row in rows}
+    db.executemany('UPDATE resources SET retired=1 WHERE id=?',
+                   ((rid,) for rid,r in defs.items() if r['creator_uid'] and rid not in occupied))
 
 
 def _free(db,row,now,note,admin=False):
@@ -345,15 +391,33 @@ def _free(db,row,now,note,admin=False):
     _schedule(db,now)
 
 
+def _prune_temporary(db,now):
+    """Cancel tickets whose owner or authorizing relationship disappeared."""
+    gone=db.execute(f"""SELECT l.* FROM resource_leases l JOIN resource_temporary t ON t.resource=l.resource
+         WHERE l.state IN {LIVE} AND NOT EXISTS (
+           SELECT 1 FROM {MEMBERS} m WHERE m.resource=l.resource AND m.uid=l.uid
+         ) ORDER BY l.seq""").fetchall()
+    for row in gone:
+        _transition(db,row,'CANCELLED',now)
+    return bool(gone)
+
+
+# The estimate on a temporary HELD sign is advisory. Only offers and fixed
+# leases trigger the timer, so an overdue sign never spins the background timer.
+DUE = """SELECT l.* FROM resource_leases l WHERE l.expires<=?
+         AND (l.state='OFFERED' OR (l.state='HELD' AND NOT EXISTS
+              (SELECT 1 FROM resource_temporary t WHERE t.resource=l.resource)))"""
+
+
 def sweep(db,now):
     """Advance all due timers in the caller's transaction, including after restart."""
-    rows=list(db.execute("""SELECT * FROM resource_leases WHERE expires<=? AND state IN ('OFFERED','HELD')
-                       ORDER BY seq""", (now,)))
+    changed=_prune_temporary(db,now)
+    rows=list(db.execute(DUE+" ORDER BY l.seq", (now,)))
     for row in rows:
         if row['state']=='OFFERED' and not st.scalar(db,"SELECT 1 FROM resource_leases WHERE id=? AND state='OFFERED'",(row['id'],)):
             continue
         _transition(db,row,'EXPIRED' if row['state']=='OFFERED' else 'SUSPECT',now)
-    if rows:
+    if changed or rows:
         _schedule(db,now)
     _recover_push(db,now)
 
@@ -361,6 +425,7 @@ def sweep(db,now):
 def session_state(db,uid,state,now):
     if state=='active':
         return
+    _prune_temporary(db,now)
     for row in db.execute(f"SELECT * FROM resource_leases WHERE uid=? AND state IN {LIVE}",(uid,)).fetchall():
         if row['state']=='HELD':
             _transition(db,row,'SUSPECT',now)
@@ -425,6 +490,8 @@ def admin(db,data,now):
         res=db.execute('SELECT * FROM resources WHERE id=? AND retired=0',(rid,)).fetchone()
         _require(res,'RESOURCE_NOT_FOUND',status=404)
         _require(type(data.get('version')) is int and data['version']==res['version'],'RESOURCE_STALE',status=409)
+        temporary=st.scalar(db,'SELECT 1 FROM resource_temporary WHERE resource=?',(rid,))
+        _require(not temporary or op=='clear','RESOURCE_TEMPORARY','临时挂牌只允许核实解除超时占用',409)
         active=st.scalar(db,f'SELECT 1 FROM resource_leases WHERE resource=? AND state IN {LIVE}',(rid,))
         if op=='update':
             values=_settings(data,res)
@@ -450,8 +517,9 @@ def admin(db,data,now):
         elif op=='clear':
             _require(data.get('confirmed') is True,'CONFIRM_REQUIRED')
             lease_id=_text(data.get('lease_id'),128)
-            row=db.execute("SELECT * FROM resource_leases WHERE id=? AND resource=? AND state='SUSPECT'",
-                           (lease_id,rid)).fetchone()
+            row=db.execute("""SELECT * FROM resource_leases WHERE id=? AND resource=?
+                           AND (state='SUSPECT' OR (? AND state='HELD' AND expires<=?))""",
+                           (lease_id,rid,temporary,now)).fetchone()
             _require(row,'RESOURCE_NOT_SUSPECT',status=409)
             # The operator's note is never sent under the old holder's identity.
             note=_text(data.get('note',''),1000,empty=True,by_bytes=True,multiline=True)
@@ -494,7 +562,8 @@ def _lease_result(db,seq,uid,now):
     if row['state']=='WAITING':
         position=st.scalar(db,"SELECT count(*) FROM resource_leases WHERE resource=? AND state='WAITING' AND seq<=?",
                            (row['resource'],row['seq']))
-    return {'now':now,'lease':_entry(db,row,uid,position)}
+    temporary=bool(st.scalar(db,'SELECT 1 FROM resource_temporary WHERE resource=?',(row['resource'],)))
+    return {'now':now,'lease':_entry(db,row,uid,now,temporary,position)}
 
 
 def _wait_cycle(db,uid):
@@ -532,13 +601,47 @@ def _wait_cycle(db,uid):
     return False
 
 
+def _post(db,uid,data,now):
+    """Post and take the first turn atomically, without enrolling new contacts."""
+    name=_text(data.get('name'),80)
+    scope=_text(data.get('scope','临时协作'),80)
+    minutes=_int(data.get('minutes',30),1,1440)
+    def normalize(text):
+        return ' '.join(unicodedata.normalize('NFKC',text).casefold().split())
+    topic=st.dump([normalize(scope),normalize(name)])
+    # Names are a convenience within one's own visible board. A global unique
+    # name would allow probing for private signs (and collide with fixed rows).
+    other=st.scalar(db,f"""SELECT t.resource FROM resource_temporary t
+        JOIN resources r ON r.id=t.resource AND r.retired=0
+        WHERE t.topic=? AND EXISTS (
+            SELECT 1 FROM {MEMBERS} m WHERE m.resource=t.resource AND m.uid=?
+        ) LIMIT 1""",(topic,uid))
+    _require(not other,'RESOURCE_EXISTS',f'同名临时资源已挂牌，请用资源 ID {other} 查询或预约',409)
+    count=st.scalar(db,"""SELECT count(*) FROM resources r JOIN resource_temporary t ON r.id=t.resource
+                        WHERE t.creator_uid=? AND r.retired=0""",(uid,))
+    _require(count<MAX_POSTS,'RESOURCE_POST_LIMIT',f'同时最多挂牌 {MAX_POSTS} 项，请先结束已有工作',409)
+    rid=st.ident('res:')
+    db.execute("""INSERT INTO resources(id,scope,name,name_key,paths,description,capacity,lease_seconds,offer_seconds,wake)
+                  VALUES(?,?,?,?,'[]','',1,?,300,0)""",(rid,scope,name,rid,minutes*60))
+    db.execute("INSERT INTO resource_temporary VALUES(?,?,?)",(rid,uid,topic))
+    db.execute("""INSERT INTO resource_temp_grants(resource,uid,generation)
+                  SELECT ?,g.target,v.generation FROM grants g
+                  JOIN grant_generations v ON v.source=g.source AND v.target=g.target
+                  JOIN sessions s ON s.uid=g.target AND s.state='active' WHERE g.source=?""",(rid,uid))
+    st.event(db,now,'resource',rid,'post')
+    return _acquire(db,uid,dict(resource_id=rid,purpose=data.get('purpose'),queue=False),now)
+
+
 def _acquire(db,uid,data,now):
     rid=_text(data.get('resource_id'),128)
     _authorized(db,rid,uid)
     res=db.execute('SELECT * FROM resources WHERE id=?',(rid,)).fetchone()
+    _require(not res['retired'],'RESOURCE_STALE','挂牌已经结束，请重新查询',409)
     _require(not res['blocked'],'RESOURCE_BLOCKED','该资源已暂停',409)
     mode=data.get('mode','exclusive')
     _require(mode in ('shared','exclusive','capacity'))
+    _require(mode=='exclusive' or not st.scalar(db,'SELECT 1 FROM resource_temporary WHERE resource=?',(rid,)),
+             message='临时资源只接受独占预约')
     wake=_flag(data.get('wake',False))
     queue=_flag(data.get('queue',True))
     _require(not wake or res['wake'],'RESOURCE_WAKE_DISABLED','管理员未启用主动接管提醒',409)
@@ -599,7 +702,8 @@ def agent(db,uid,data,now):
         return _inbox(db,uid,now)
     if op=='ack':
         notice_id=_text(data.get('notification_id'),128)
-        _require(db.execute('UPDATE resource_notices SET read_at=COALESCE(read_at,?) WHERE id=? AND target=?',
+        _require(db.execute(f"""UPDATE resource_notices AS n SET read_at=COALESCE(read_at,?)
+                            WHERE id=? AND target=? AND {NOTICE_VISIBLE}""",
                             (now,notice_id,uid)).rowcount,'RESOURCE_DENIED',status=403)
         db.execute("""UPDATE resource_notices SET delivery='cancelled',epoch=NULL,token=NULL,deadline=NULL
                       WHERE id=? AND started=0 AND delivery IN ('pending','delivering')""",(notice_id,))
@@ -610,14 +714,16 @@ def agent(db,uid,data,now):
     if prior:
         _require(signature==prior['signature'],'IDEMPOTENCY_CONFLICT',status=409)
         return _lease_result(db,prior['lease_seq'],uid,now)
-    seq=_acquire(db,uid,data,now) if op=='acquire' else _change(db,uid,data,now)
+    handler={'post':_post,'acquire':_acquire}.get(op,_change)
+    seq=handler(db,uid,data,now)
     db.execute('INSERT INTO resource_requests VALUES(?,?,?,?)',(uid,key,signature,seq))
     return _lease_result(db,seq,uid,now)
 
 
 def _inbox(db,uid,now):
-    records=db.execute("""SELECT n.*,r.name FROM resource_notices n JOIN resources r ON r.id=n.resource
-                          WHERE target=? AND read_at IS NULL ORDER BY seq LIMIT 25""",(uid,)).fetchall()
+    records=db.execute(f"""SELECT n.*,r.name FROM resource_notices n JOIN resources r ON r.id=n.resource
+                          WHERE target=? AND read_at IS NULL AND {NOTICE_VISIBLE}
+                          ORDER BY seq LIMIT 25""",(uid,)).fetchall()
     result=[]
     for row in records:
         linked=db.execute("SELECT * FROM resource_leases WHERE id=? AND uid=?",(row['lease_id'],uid)).fetchone()
@@ -688,7 +794,7 @@ def notice_dispatch(db,instance,op,args,now):
 
 def tick(db,now):
     """Progress offers and expirations even when no gateway is polling."""
-    if st.scalar(db,'SELECT 1 FROM resource_leases WHERE expires<=? LIMIT 1',(now,)) or st.scalar(
+    if st.scalar(db,DUE+' LIMIT 1',(now,)) or st.scalar(
         db,"SELECT 1 FROM resource_notices WHERE delivery='delivering' AND deadline<=? LIMIT 1",(now,)):
         with st.transaction(db):
             sweep(db,now)

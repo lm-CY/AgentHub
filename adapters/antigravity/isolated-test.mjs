@@ -53,7 +53,7 @@ try{
   await Promise.all(sockets.map(s=>new Promise(ok=>s.close(ok))));
   admin('init');
   for(const [tag,prefix,port] of [['dsh','DSH',dp],['agy','AGY',ap]]){
-    admin('add-instance','--name',tag,'--prefix',prefix,'--gateway-file',config(tag),'--hub-port',hp,'--gateway-port',port);
+    admin('add-instance','--builtin',tag==='dsh'?'dsh':'antigravity','--name',tag,'--prefix',prefix,'--gateway-file',config(tag),'--hub-port',hp,'--gateway-port',port);
     admin('export-client','--gateway-file',config(tag),'--client-file',client(tag));
   }
   await service(hp,'agenthub.server','--root',hub,'--port',hp);

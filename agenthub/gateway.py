@@ -222,6 +222,7 @@ class Gateway:
         self.db.execute('PRAGMA synchronous=FULL')
         self.db.executescript('''
         CREATE TABLE IF NOT EXISTS policy (singleton INTEGER PRIMARY KEY CHECK(singleton=1), data TEXT NOT NULL, expires REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS plugin_cache (instance TEXT PRIMARY KEY, manifest TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS outbound_keys (
             sender TEXT NOT NULL, request_id TEXT NOT NULL, intent TEXT NOT NULL,
             PRIMARY KEY(sender,request_id)
@@ -245,17 +246,34 @@ class Gateway:
         self.direct_inflight = set()
         self.idle_condition = threading.Condition(self.lock)
         self.epoch = None
+        cached=self.db.execute('SELECT manifest FROM plugin_cache WHERE instance=?',(self.instance_id,)).fetchone()
+        self.plugin = json.loads(cached[0]) if cached else config.get('plugin')
         self.driver = None
         self.stop = threading.Event()
         self.next_refresh = 0
 
-    def _hub(self, op, args=None):
+    def _remember_plugin(self, manifest):
+        if manifest==self.plugin:
+            return
+        self.db.execute('INSERT OR REPLACE INTO plugin_cache VALUES(?,?)',
+                        (self.instance_id,json.dumps(manifest)))
+        self.db.execute('DELETE FROM policy')
+        self.db.commit()
+        self.plugin=manifest
+        self.next_refresh=0
+        self.driver=None
+
+    def _join(self):
         if self.epoch is None:
             joined = self.hub_client(self.hub_url + '/rpc', self.instance_token,
                                      {'op': 'join', 'args': {'protocol':1,'capabilities':['local-direct','queue']}})
             if not isinstance(joined, dict) or 'epoch' not in joined:
                 raise TransportError('invalid join response')
             self.epoch = joined['epoch']
+            self._remember_plugin(joined.get('plugin'))
+
+    def _hub(self, op, args=None):
+        self._join()
         try:
             return self.hub_client(self.hub_url + '/rpc', self.instance_token,
                                    {'op': op, 'args': {**(args or {}), 'epoch': self.epoch}})
@@ -314,6 +332,7 @@ class Gateway:
             self.db.execute('DELETE FROM policy')
             self.db.commit()
             raise exc
+        self._remember_plugin(p.get('plugin'))
         self.db.execute('INSERT OR REPLACE INTO policy VALUES(1,?,?)',
                         (json.dumps(p), time.time() + min(MAX_POLICY_TTL, p['ttl'])))
         # Permanently invalidate unspent direct reply rights when revocation or
@@ -362,6 +381,8 @@ class Gateway:
         if type(fresh) is not bool:
             raise RPCError('INVALID_REQUEST','Invalid discovery mode')
         with self.lock:
+            if self.plugin and not self.plugin['capabilities']['discovery']:
+                raise RPCError('PLUGIN_UNSUPPORTED','接入插件未声明会话发现能力',409)
             driver = self.driver
         if not driver:
             raise RPCError('DRIVER_UNAVAILABLE','接入端尚未连接，可在会话内主动注册。',503)
@@ -479,18 +500,35 @@ class Gateway:
 
     def rpc(self, op, native, args):
         fields={'attach_driver':{'port','token'},'register':{'display','workspace'},'whoami':set(),'list':{'query'},'send':{'to','body','request_id','mode'},'reply':{'ref','body','request_id','mode'},'status':{'ref'}}
-        fields['resource']={'action','resource_id','lease_id','mode','queue','wake','purpose','note','notification_id','request_id'}
+        fields['plugin_register']={'manifest'}
+        fields['plugin_info']=set()
+        fields['resource']={'action','resource_id','lease_id','mode','queue','wake','purpose','note','notification_id','request_id','scope','name','minutes'}
         if not isinstance(op,str) or op not in fields:
             raise RPCError('BAD_OP','Unknown gateway operation',404)
         if not isinstance(args, dict) or set(args)-fields[op]:
             raise RPCError('INVALID','Unknown argument or source override')
         with self.lock:
+            if op in ('plugin_register','plugin_info'):
+                if native is not None:
+                    raise RPCError('INVALID','Plugin registration is instance-level')
+                result=self._hub(op,args)
+                self._remember_plugin(result['plugin'])
+                return result
             if op == 'attach_driver':
                 if native is not None:
                     raise RPCError('invalid_argument','Driver attach is instance-level')
                 port, token = validate_port(args.get('port')), validate_token(args.get('token'))
                 if port == self.listen_port:
                     raise RPCError('invalid_argument','Driver port must differ from gateway port')
+                if self.epoch is None:
+                    try:
+                        self._join()
+                    except TransportError:
+                        # Standalone discovery is local. Retain the last binding
+                        # without ever extending the separate message ACL TTL.
+                        pass
+                if self.plugin and self.plugin['receiver']=='none':
+                    raise RPCError('PLUGIN_UNSUPPORTED','此插件不使用接收驱动',409)
                 self.driver = (port,token)
                 return {'attached':True}
             native = require_text(native,'native ID',256)
@@ -525,7 +563,9 @@ class Gateway:
                 if not isinstance(q,str) or len(q)>256:
                     raise RPCError('invalid_argument','Invalid query')
                 return [ {k:v for k,v in s.items() if k != 'native'} for s in p['sessions'] if s['state']=='active' and
-                         (s['uid']==sender['uid'] or [sender['uid'],s['uid']] in p['grants']) and
+                         (s['uid']==sender['uid'] or (s['instance'] not in p.get('no_receive',[]) and
+                          (not p.get('plugin') or p['plugin']['capabilities']['send']) and
+                          [sender['uid'],s['uid']] in p['grants'])) and
                          (not q or q.casefold() in ' '.join(str(s.get(k,'')) for k in ('uid','short','display','workspace')).casefold()) ]
             if op == 'status':
                 ref = require_text(args.get('ref'),'reference',256)
@@ -539,6 +579,9 @@ class Gateway:
                 return self._hub('status',{'native':native,'ref':ref})
             if op not in ('send','reply'):
                 raise RPCError('unknown_op','Unknown gateway operation',404)
+            caps=p['plugin']['capabilities'] if p.get('plugin') else None
+            if caps is not None and not caps['send']:
+                raise RPCError('PLUGIN_UNSUPPORTED','此插件未声明发送能力',409)
             body = require_text(args.get('body'),'body',MAX_BODY)
             request_id = require_text(args.get('request_id'),'request ID',128)
             mode = args.get('mode','auto')
@@ -563,6 +606,8 @@ class Gateway:
             if target['uid'] == sender['uid']:
                 raise RPCError('INVALID_ARGUMENT','Distinct addresses required')
             if target['instance'] == self.instance_id:
+                if caps is not None and (not caps['receive'] or (mode=='steer' and not caps['steer'])):
+                    raise RPCError('PLUGIN_UNSUPPORTED','本地插件不支持该投递方式',409)
                 self._reserve_outbound(sender['uid'],request_id,'direct',target['uid'],ref,body,mode)
                 return self._direct(sender,target,body,request_id,mode,p,parent)
             if parent:
@@ -579,6 +624,8 @@ class Gateway:
                 return False
             if time.monotonic() >= self.next_refresh:
                 self.policy()
+                if self.driver!=d:
+                    return False
             result = self._hub('claim')
             job = result['job']
             if job is None:

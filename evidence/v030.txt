@@ -1,0 +1,208 @@
+[python]
+test_atomic_pair_change (test_console.OperatorTests.test_atomic_pair_change) ... ok
+test_console_discovery_errors_are_safe_and_specific (test_console.OperatorTests.test_console_discovery_errors_are_safe_and_specific) ... ok
+test_discover_request_rejects_non_bool_or_unexpected_args (test_console.OperatorTests.test_discover_request_rejects_non_bool_or_unexpected_args) ... ok
+test_grants_rename_revoke_retire_and_stale_directory (test_console.OperatorTests.test_grants_rename_revoke_retire_and_stale_directory) ... ok
+test_no_registration_without_live_verified_choice (test_console.OperatorTests.test_no_registration_without_live_verified_choice) ... ok
+test_old_gateway_preview_falls_back_only_for_rejected_option (test_console.OperatorTests.test_old_gateway_preview_falls_back_only_for_rejected_option) ... ok
+test_only_user_selected_identity_registered (test_console.OperatorTests.test_only_user_selected_identity_registered) ... ok
+test_preview_opt_in_and_fresh_registration (test_console.OperatorTests.test_preview_opt_in_and_fresh_registration) ... ok
+test_reject_duplicate_identity_and_unexpected_data (test_console.OperatorTests.test_reject_duplicate_identity_and_unexpected_data) ... ok
+test_reject_gateway_from_other_hub (test_console.OperatorTests.test_reject_gateway_from_other_hub) ... ok
+test_ui_only_serves_approved_files_and_authenticated_requests (test_console.OperatorTests.test_ui_only_serves_approved_files_and_authenticated_requests) ... ok
+test_address_stability_collision_and_retirement (test_core.Hub.test_address_stability_collision_and_retirement) ... ok
+test_archive_wait_and_retire_cancel (test_core.Hub.test_archive_wait_and_retire_cancel) ... ok
+test_bounded_retry_only_not_sent (test_core.Hub.test_bounded_retry_only_not_sent) ... ok
+test_chain_limit_quota_does_not_burn_reply_right (test_core.Hub.test_chain_limit_quota_does_not_burn_reply_right) ... ok
+test_explicit_registration_preserves_identity_permissions_and_workspace (test_core.Hub.test_explicit_registration_preserves_identity_permissions_and_workspace) ... ok
+test_fifo_uncertain_no_replay_unblocks_other_session (test_core.Hub.test_fifo_uncertain_no_replay_unblocks_other_session) ... ok
+test_globally_fenced_peer_epoch_and_lease (test_core.Hub.test_globally_fenced_peer_epoch_and_lease) ... ok
+test_idempotency_conflict_duplicates_after_restart (test_core.Hub.test_idempotency_conflict_duplicates_after_restart) ... ok
+test_initial_offline_and_honest_evidence (test_core.Hub.test_initial_offline_and_honest_evidence) ... ok
+test_lease_ends_before_begin_safe_reclaim_without_attempt (test_core.Hub.test_lease_ends_before_begin_safe_reclaim_without_attempt) ... ok
+test_replies_one_use_reference_fenced_and_deduped (test_core.Hub.test_replies_one_use_reference_fenced_and_deduped) ... ok
+test_retention_capacity_rate_pause_and_reconcile (test_core.Hub.test_retention_capacity_rate_pause_and_reconcile) ... ok
+test_revoke_after_native_started_is_uncertain (test_core.Hub.test_revoke_after_native_started_is_uncertain) ... ok
+test_revoke_pre_begin_no_side_effect_and_no_resurrection (test_core.Hub.test_revoke_pre_begin_no_side_effect_and_no_resurrection) ... ok
+test_same_instance_forbidden_on_central (test_core.Hub.test_same_instance_forbidden_on_central) ... ok
+test_source_and_target_visibility (test_core.Hub.test_source_and_target_visibility) ... ok
+test_strict_address_name_and_identity (test_core.Hub.test_strict_address_name_and_identity) ... ok
+test_full_flow (test_end_to_end.AgentHubHTTP.test_full_flow) ... ok
+test_missed_revoke_regrant_invalidates_old_direct_reply (test_end_to_end.AgentHubHTTP.test_missed_revoke_regrant_invalidates_old_direct_reply) ... ok
+test_slow_receiver_does_not_block_other_native_target (test_end_to_end.AgentHubHTTP.test_slow_receiver_does_not_block_other_native_target) ... ok
+test_separate_auth_and_on_demand_candidates (test_end_to_end.OperatorDiscoveryHTTP.test_separate_auth_and_on_demand_candidates)
+A standalone gateway discovers only when requested, without a hub or any grant. ... ok
+test_health_rejects_service_without_readable_database (test_end_to_end.StorageHealth.test_health_rejects_service_without_readable_database) ... ok
+test_ambiguous_never_replayed (test_gateway.GatewayTests.test_ambiguous_never_replayed) ... ok
+test_cross_different_target_independence (test_gateway.GatewayTests.test_cross_different_target_independence) ... ok
+test_cross_route_request_keys_and_canonical_address (test_gateway.GatewayTests.test_cross_route_request_keys_and_canonical_address) ... ok
+test_cross_uses_hub_and_begin_gates_driver (test_gateway.GatewayTests.test_cross_uses_hub_and_begin_gates_driver) ... ok
+test_cross_waits_for_local_delivery_to_same_target (test_gateway.GatewayTests.test_cross_waits_for_local_delivery_to_same_target) ... ok
+test_direct_independent_targets_and_exclusion (test_gateway.GatewayTests.test_direct_independent_targets_and_exclusion) ... ok
+test_direct_offline_dedup_and_reply (test_gateway.GatewayTests.test_direct_offline_dedup_and_reply) ... ok
+test_discovery_error_mapping_never_replays_or_leaks_driver_details (test_gateway.GatewayTests.test_discovery_error_mapping_never_replays_or_leaks_driver_details) ... ok
+test_discovery_fresh_and_legacy_driver_support (test_gateway.GatewayTests.test_discovery_fresh_and_legacy_driver_support) ... ok
+test_discovery_validation_and_driver_replacement (test_gateway.GatewayTests.test_discovery_validation_and_driver_replacement) ... ok
+test_driver_unavailable_no_fake_mailbox (test_gateway.GatewayTests.test_driver_unavailable_no_fake_mailbox) ... ok
+test_expire_revoke_archive (test_gateway.GatewayTests.test_expire_revoke_archive) ... ok
+test_identity_owner_and_spoof (test_gateway.GatewayTests.test_identity_owner_and_spoof) ... ok
+test_legacy_direct_key_cannot_switch_route (test_gateway.GatewayTests.test_legacy_direct_key_cannot_switch_route) ... ok
+test_local_identity_state_and_offline_rename (test_gateway.GatewayTests.test_local_identity_state_and_offline_rename) ... ok
+test_loopback_only (test_gateway.GatewayTests.test_loopback_only) ... ok
+test_missing_versions_fail_closed (test_gateway.GatewayTests.test_missing_versions_fail_closed) ... ok
+test_rate_bound (test_gateway.GatewayTests.test_rate_bound) ... ok
+test_unavailable_cross_intent_reserved_without_body (test_gateway.GatewayTests.test_unavailable_cross_intent_reserved_without_body) ... ok
+test_unobserved_regrant_invalidates_reply (test_gateway.GatewayTests.test_unobserved_regrant_invalidates_reply) ... ok
+test_whoami_unregistered_no_side_effects_and_missing_identity (test_gateway.GatewayTests.test_whoami_unregistered_no_side_effects_and_missing_identity) ... ok
+test_bad_uid_and_extra_field (test_migration.MigrationTests.test_bad_uid_and_extra_field) ... ok
+test_cli_returns_documented_codes (test_migration.MigrationTests.test_cli_returns_documented_codes) ... ok
+test_crossed_native_and_instance (test_migration.MigrationTests.test_crossed_native_and_instance) ... ok
+test_duplicate_json_key_and_unknown_schema (test_migration.MigrationTests.test_duplicate_json_key_and_unknown_schema) ... ok
+test_duplicate_mapping (test_migration.MigrationTests.test_duplicate_mapping) ... ok
+test_match_keeps_exact_direction_and_no_reverse_grant (test_migration.MigrationTests.test_match_keeps_exact_direction_and_no_reverse_grant) ... ok
+test_no_standalone_new_reply_or_coordinator (test_migration.MigrationTests.test_no_standalone_new_reply_or_coordinator) ... ok
+test_overlapping_native_identity (test_migration.MigrationTests.test_overlapping_native_identity) ... ok
+test_role_reply_reverse_send_and_uncertain_block (test_migration.MigrationTests.test_role_reply_reverse_send_and_uncertain_block) ... ok
+test_unknown_grant_endpoint_and_duplicate_pair (test_migration.MigrationTests.test_unknown_grant_endpoint_and_duplicate_pair) ... ok
+test_unknown_mapping (test_migration.MigrationTests.test_unknown_mapping) ... ok
+test_unknown_role_operation_and_empty_grant (test_migration.MigrationTests.test_unknown_role_operation_and_empty_grant) ... ok
+test_unmapped_messages_and_grants (test_migration.MigrationTests.test_unmapped_messages_and_grants) ... ok
+test_add_and_bind_preserve_identity_without_auto_launch (test_plugin_supervisor.PluginSupervisorTests.test_add_and_bind_preserve_identity_without_auto_launch) ... ok
+test_builtin_codex_and_legacy_compatibility (test_plugin_supervisor.PluginSupervisorTests.test_builtin_codex_and_legacy_compatibility) ... ok
+test_per_instance_worker_and_revocation (test_plugin_supervisor.PluginSupervisorTests.test_per_instance_worker_and_revocation) ... ok
+test_rejections_precede_instance_creation (test_plugin_supervisor.PluginSupervisorTests.test_rejections_precede_instance_creation) ... ok
+test_supervised_synthetic_driver_discovers_through_real_node_and_gateway (test_plugin_supervisor.PluginSupervisorTests.test_supervised_synthetic_driver_discovers_through_real_node_and_gateway) ... ok
+test_gateway_rejects_forged_receiver_and_discovery (test_plugins.Plugins.test_gateway_rejects_forged_receiver_and_discovery) ... ok
+test_invalid_declarations_do_not_become_code (test_plugins.Plugins.test_invalid_declarations_do_not_become_code) ... ok
+test_node_plugin_onboarding_and_real_gateway (test_plugins.Plugins.test_node_plugin_onboarding_and_real_gateway) ... ok
+test_old_database_legacy_sessions_and_approval (test_plugins.Plugins.test_old_database_legacy_sessions_and_approval) ... ok
+test_pin_only_this_gateway_without_grants_or_sessions (test_plugins.Plugins.test_pin_only_this_gateway_without_grants_or_sessions) ... ok
+test_queue_only_destination_and_offline_policy (test_plugins.Plugins.test_queue_only_destination_and_offline_policy) ... ok
+test_resource_only_enforced_both_directions (test_plugins.Plugins.test_resource_only_enforced_both_directions) ... ok
+test_admin_and_session_lifecycle (test_resources.Resources.test_admin_and_session_lifecycle) ... ok
+test_blocked_resource_preserves_order_invalidates_offer (test_resources.Resources.test_blocked_resource_preserves_order_invalidates_offer) ... ok
+test_capacity_count_includes_offers_and_suspect (test_resources.Resources.test_capacity_count_includes_offers_and_suspect) ... ok
+test_disable_wake_after_grant_keeps_offer_in_inbox (test_resources.Resources.test_disable_wake_after_grant_keeps_offer_in_inbox) ... ok
+test_expired_holder_must_be_cleared_then_waiter_gets_offer (test_resources.Resources.test_expired_holder_must_be_cleared_then_waiter_gets_offer) ... ok
+test_fifo_release_offer_expiry_and_no_queue (test_resources.Resources.test_fifo_release_offer_expiry_and_no_queue) ... ok
+test_gateway_rejects_spoof_and_fails_closed_when_offline (test_resources.Resources.test_gateway_rejects_spoof_and_fails_closed_when_offline) ... ok
+test_handover_note_revocation_and_exact_inbox (test_resources.Resources.test_handover_note_revocation_and_exact_inbox) ... ok
+test_invalid_inputs_and_foreign_members (test_resources.Resources.test_invalid_inputs_and_foreign_members) ... ok
+test_late_wakeup_ack_fenced_and_stale_offer_not_replayed (test_resources.Resources.test_late_wakeup_ack_fenced_and_stale_offer_not_replayed) ... ok
+test_legacy_upgrade_no_mailbox_changes (test_resources.Resources.test_legacy_upgrade_no_mailbox_changes) ... ok
+test_member_acl_no_ambient_grant_or_identity_override (test_resources.Resources.test_member_acl_no_ambient_grant_or_identity_override) ... ok
+test_multifile_resource_all_or_none (test_resources.Resources.test_multifile_resource_all_or_none) ... ok
+test_next_waiter_does_not_read_old_note_before_turn (test_resources.Resources.test_next_waiter_does_not_read_old_note_before_turn) ... ok
+test_notification_only_after_both_opt_in_and_no_arbitrary_agent_text (test_resources.Resources.test_notification_only_after_both_opt_in_and_no_arbitrary_agent_text) ... ok
+test_notification_retry_before_begin_and_unknown_after_begin (test_resources.Resources.test_notification_retry_before_begin_and_unknown_after_begin) ... ok
+test_queue_cancel_nonce_replay_and_renewal (test_resources.Resources.test_queue_cancel_nonce_replay_and_renewal) ... ok
+test_retry_only_known_non_delivery_and_suppress_after_confirmation (test_resources.Resources.test_retry_only_known_non_delivery_and_suppress_after_confirmation) ... ok
+test_separate_requests_reject_circular_wait (test_resources.Resources.test_separate_requests_reject_circular_wait) ... ok
+test_shared_writer_not_starved (test_resources.Resources.test_shared_writer_not_starved) ... ok
+test_simultaneous_exclusive_claims_serialize (test_resources.Resources.test_simultaneous_exclusive_claims_serialize) ... ok
+test_windows_overlap_segments_directory_file_and_scopes (test_resources.Resources.test_windows_overlap_segments_directory_file_and_scopes) ... ok
+test_admin_clear_only_confirmed_overdue (test_temporary.Temporary.test_admin_clear_only_confirmed_overdue) ... ok
+test_announce_handoff_and_idempotent_retirement (test_temporary.Temporary.test_announce_handoff_and_idempotent_retirement) ... ok
+test_bad_input_rolls_back_and_active_limit_recovers (test_temporary.Temporary.test_bad_input_rolls_back_and_active_limit_recovers) ... ok
+test_names_and_mode_do_not_interfere_with_fixed_resources (test_temporary.Temporary.test_names_and_mode_do_not_interfere_with_fixed_resources) ... ok
+test_overdue_is_advisory_across_restart (test_temporary.Temporary.test_overdue_is_advisory_across_restart) ... ok
+test_private_scope_revoke_and_no_revival (test_temporary.Temporary.test_private_scope_revoke_and_no_revival) ... ok
+test_revoke_holder_and_archive_creator_do_not_strand_waiters (test_temporary.Temporary.test_revoke_holder_and_archive_creator_do_not_strand_waiters) ... ok
+test_two_simultaneous_posts_yield_one_shared_id (test_temporary.Temporary.test_two_simultaneous_posts_yield_one_shared_id) ... ok
+test_upgrade_preserves_fixed_tickets_and_grants (test_temporary.Temporary.test_upgrade_preserves_fixed_tickets_and_grants) ... ok
+
+----------------------------------------------------------------------
+Ran 110 tests in 38.799s
+
+OK
+PASS: identities, directed grants, unauthorized/spoof rejected, four flows, central outage direct, peer outage/restarts, idempotency, instance isolation, truthful ack/uncertainty; native endpoints SIMULATED
+
+[node]
+PASS mock exact uuid bidirectional; identical display/cwd, third thread untouched; malicious text inert; wrong ID and steer rejected; no inherited credentials; wake/persistence unconfirmed.
+PASS no registration on startup, whoami, list, send, reply or status; unregistered requests fail with an explicit opt-in prompt.
+PASS MCP resource operations bind to the calling thread; administrative and caller override fields rejected.
+PASS MCP metadata-only identity, explicit per-thread names, duplicate labels, rename isolation and live operator changes.
+✔ adapters\codex\test.mjs (630.9636ms)
+✔ discovery runs only on an authenticated, explicit empty-object request (64.1499ms)
+✔ unsupported, failing or ambiguous discovery returns no partial results or exception data (17.79ms)
+✔ discovery enforces count, UTF-8 cell bounds and serialized JSON size without partial Unicode (14.296ms)
+✔ DSH list uses metadata, skips archive and children, and never activates a session (1.0702ms)
+✔ DSH embedded host can list only known live top-level sessions (0.2586ms)
+✔ explicit preview only; timeout gets its own sanitized HTTP reply (7.2183ms)
+✔ header-first discovery decodes only permitted cold top-level rows, never fallback bodies (0.6218ms)
+✔ preview cache rechecks policy and archive, registration reads live, no stale after errors (0.5285ms)
+✔ no bypass when host authority is missing, refused or broken (0.2099ms)
+✔ driver deadline aborts a hung listing and subsequent calls recover (31.0386ms)
+✔ Codex discovery requests one filtered metadata page, no history or preview leaks (1.2004ms)
+✔ idle exact target via followup, flush, peer data envelope and wake request (2.8247ms)
+✔ running target auto and steer use steer while queue uses followup (0.9502ms)
+✔ registered cold native ID resolves at delivery, no alias fallback or title collision (0.3331ms)
+✔ archive unavailable or archived fails closed before resolution, mismatched resolved ID rejected (0.2233ms)
+✔ no withoutInitiator means no native delivery; subagent, unknown status rejected (0.1632ms)
+✔ native throw is uncertain and no second attempt; flush false/throw/timeout are not confirmed (16.7401ms)
+✔ model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context (1.3898ms)
+✔ DSH list wraps only arrays in items and preserves an empty result and errors (0.6983ms)
+✔ DSH opt-in registration accepts name or legacy display and never silently enrolls a session (1.581ms)
+✔ DSH exposes only cooperative resource actions bound to trusted session identity (6.5736ms)
+✔ temporary posts have bounded estimates and cannot set permissions or paths (0.5419ms)
+✔ resource schemas reject bad mode, nonboolean flags, spoofed actions and byte overflows (0.4536ms)
+✔ late gateway starts and reconnects on a single callback port; close prevents future attachment (1224.605ms)
+✔ an unsupported CLI is rejected before creating an authenticated listener or token (44.2628ms)
+✔ unexpected queue child exit marks receiver unavailable and permits token cleanup (5.164ms)
+✔ generic MCP requires host conversation metadata and offers resource-only participation without Codex (270.68ms)
+✔ Antigravity synthetic hook: exact tool, root conversation and argument binding with single use and expiry (37.4714ms)
+✔ Antigravity synthetic PreToolUse executable + MCP stdio: unverified calls fail closed (332.9735ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2065.291
+
+[dsh]
+PASS disposed DSH session: attributed title restored from cache, no activation, archive excluded
+PASS Desktop 0.3.0-rc.4 real workspace: three unregistered sessions, one explicit registration, no grants
+PASS Desktop sessionController.list: manual registration, same names, no prompt in candidate, no wake or automatic grant
+PASS Desktop ToolsService.execute: schema + render, empty, self, same-name authorized pair and reverse filtering
+PASS Desktop resource tools via native output validation: acquire, queue, renew, release, inbox, ack, confirm, cancel and status
+PASS Desktop native resource_post with numeric estimate, shared temporary card, handoff and auto-retirement
+PASS Desktop explicit grant, direct delivery to B only, test workspace removed
+
+[native - PASS lines only, synthetic identifiers omitted]
+PASS actual Codex MCP whoami and denied list left directory empty; explicit registration granted no access
+PASS Codex signed address book selection visible in live MCP, no implicit grants.
+PASS DSH signed address book selection visible in native plugin, no implicit grants.
+PASS native Codex MCP + DSH resource tools: UID checks, HELD, queue, release, delivered wake, handoff note, confirmation, cancel, FREE
+PASS temporary card: native Codex post, idempotent retry, DSH queue, offer, confirmation, final removal
+PASS 5 opt-in + 1 operator-added identity per host, 12 total. Central now offline.
+PASS real DSH + Codex direct with hub down, central mailbox empty
+PASS native CLI direct, duplicate, unauthorized, one-shot reply and history reload after app-server restart.
+PASS cold queue survives restart, exact A only
+PASS both offline directions with DSH restart, hub restart, Codex restart and explicit resume
+PASS separate receiver and busy target; queue observed on owner
+PASS separate receiver, ordered consumption after previous turn
+Local Responses fixture requests 6
+
+[agy]
+PASS no Codex: DSH native kernel + synthetic Antigravity PreToolUse + stdio MCP + real hub and two gateways.
+PASS HELD -> WAITING -> OFFERED -> HELD -> FREE; no cross-owner release, no unauthorized note, no messages or tickets left.
+
+[ui]
+Headless Chromium engine 159.0.4402.78
+PASS manual selection and no grants
+PASS rename kept short address, directed, mutual and revoke
+PASS address search, pause/restore, retirement confirmation, refresh, mobile width and zero JS errors
+PASS declared plugin capabilities, legacy fallback, safe text and discovery gating
+PASS temporary cards, type filter, estimate and queue, protected controls and verified overdue cleanup
+PASS handoff note, offer expiry, queue preserved across pause and resume
+PASS runtime, resource status, queue details, held member protection and explicit confirmation of expired owner
+PASS resource creation, member changes, lease settings, block/unblock, path search, deletion and mobile layout
+
+[standalone]
+PASS private Python, isolated PATH/home, DSH + second synthetic gateway, no Codex or Node required
+PASS gateway and hub fault isolation, automatic restart, durable offer, authorized handoff, confirmation and release
+PASS plugin bindings and temporary queue survive supervisor restart; confirmation and automatic retirement
+PASS supervisor crash recovery under login watchdog; database identity retained
+PASS pause, resume, missing optional Codex receiver does not interrupt registration or resource status

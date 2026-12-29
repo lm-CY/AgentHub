@@ -53,6 +53,8 @@ class GatewayTests(unittest.TestCase):
                          state_dir=self.tmp.name,listen_port=6402,gateway_token='y'*32)
         self.g=Gateway(self.config,hub_client=self.hub,driver_client=self.driver)
         self.g.rpc('attach_driver',None,{'port':6403,'token':'z'*32})
+        self.assertEqual(self.hub.calls,['join'])
+        self.hub.calls.clear()  # subsequent discovery itself must stay local
     def tearDown(self):
         self.g.close(); self.tmp.cleanup()
     def send(self,key='k',body='marker-not-stored',to='ABC-B'):

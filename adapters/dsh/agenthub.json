@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "id": "dsh",
+  "name": "DeepSeek Harness",
+  "prefix": "DSH",
+  "version": "0.3.0",
+  "receiver": "host",
+  "capabilities": {
+    "identity": true,
+    "discovery": true,
+    "send": true,
+    "receive": true,
+    "steer": true,
+    "resources": true,
+    "wake": true
+  }
+}

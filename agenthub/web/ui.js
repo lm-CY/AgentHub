@@ -10,6 +10,9 @@ const glyph = {
   pair:'M3 8h17l-4-4m5 12H4l4 4'
 };
 const labels={active:'已登记',archived:'已暂停',retired:'已注销'};
+const tabs=['book','pairs','resources','plugins'];
+const capabilityNames={identity:'会话身份',discovery:'发现会话',send:'发信',receive:'收信',steer:'运行中插话',resources:'资源协作',wake:'主动提醒'};
+const receiverNames={host:'宿主内运行',managed:'后台托管',none:'无接收器'};
 const errors={
   FORBIDDEN:'此管理链接已失效。请从启动通讯录的终端重新打开。', ADMIN_UNAVAILABLE:'管理凭证无效，请检查本机管理目录。',
   NO_GATEWAY:'当前实例未提供网关配置，请在目标会话内自行注册。',
@@ -33,6 +36,7 @@ const errors={
   RESOURCE_MEMBER_BUSY:'此成员仍在使用资源或等待核实，请先完成交接。',
   RESOURCE_BAD_MEMBER:'会话已失效，请刷新后重新选择。',
   RESOURCE_NOT_SUSPECT:'该租约已不再需要核实，请刷新后查看。',
+  PLUGIN_UNSUPPORTED:'当前插件不支持此操作，请刷新后在「接入插件」查看可用功能。',
   INVALID:'请检查输入内容。',RETIRED:'此地址已注销。', UNAVAILABLE:'本地数据暂时不可用，请稍后重试。'
 };
 function el(tag,cls,...contents){
@@ -113,11 +117,61 @@ async function refresh(){
     setDirectory(next);
     $('error').hidden=true;
     render();
-  }catch(e){err(e,'error');$('add').disabled=true;}
+  }catch(e){err(e,'error');$('add').disabled=tab!=='plugins';}
   finally{$('reload').disabled=false;}
 }
 function instanceName(i){
   return i.name+(db.instances.some(other=>other.id!==i.id&&other.name===i.name)?' · '+i.id.slice(-8):'');
+}
+// A manifest describes support. Live receiver status comes only from the gateway.
+function supports(i,key){
+  return !i.plugin || i.plugin.capabilities?.[key]===true;
+}
+function deliveryAvailable(a,b){
+  return supports(inst(a.instance),'send')&&supports(inst(b.instance),'receive');
+}
+function receiverStatus(i){
+  if(db.demo)return '演示实例';
+  if(i.plugin?.receiver==='none')return '未配置接收器';
+  return i.driver_recent?'接收器近期有响应':'未收到近期心跳';
+}
+function renderPlugins(){
+  $('title').textContent='接入插件';
+  $('lead').textContent='每个实例独立接入。插件清单声明支持的功能，接收器心跳单独显示。';
+  $('add').replaceChildren(icon('reload'),'刷新插件');
+  $('add').disabled=false;
+  $('add').onclick=()=>{$('add').disabled=true;refresh();};
+  const list=$('plugin-list');
+  list.replaceChildren();
+  for(const i of db.instances){
+    const p=i.plugin;
+    const count=db.sessions.filter(s=>s.instance===i.id&&s.state==='active').length;
+    const pulse=db.demo||p?.receiver==='none'?'retired':i.driver_recent?'active':'archived';
+    const card=el('article','panel plugin-card',
+      el('div','plugin-cap',el('div','stack',el('h2','',instanceName(i)),
+        el('small','',i.prefix+' · '+count+' 个已启用会话')),el('span','badge '+pulse,receiverStatus(i))));
+    if(p){
+      const receiver=Object.hasOwn(receiverNames,p.receiver)?receiverNames[p.receiver]:'未声明';
+      card.append(el('div','plugin-info',el('strong','',p.name),
+        el('code','',p.id+' · '+p.version),el('span','dim','接收方式 · '+receiver)));
+      const abilities=el('div','plugin-features');
+      for(const [key,title] of Object.entries(capabilityNames)){
+        const declared=supports(i,key);
+        const item=el('span',declared?'enabled':'absent',title);
+        item.title=title+' · '+(declared?'已声明支持':'未声明支持');
+        item.setAttribute('aria-label',item.title);
+        abilities.append(item);
+      }
+      card.append(abilities);
+    }else{
+      card.append(txt('此实例未提供插件清单，沿用原有接入方式。'));
+    }
+    const hint=!supports(i,'discovery')?'不提供候选列表，请在目标会话内登记。':
+      i.can_discover?'可在通讯录中按需读取候选会话。':'未连接发现网关，请在目标会话内登记。';
+    card.append(el('p','plugin-hint',hint));
+    list.append(card);
+  }
+  if(!db.instances.length)list.append(el('div','panel empty',el('strong','','暂无接入实例'),txt('接入网关和插件后，在此查看各项能力。')));
 }
 function copy(value){
   const b=btn(value,'address mono',async()=>{
@@ -152,26 +206,29 @@ function viewBook(s){
   const i=inst(s.instance);
   const count=db.grants.filter(([a,b])=>a===s.uid&&member(b)?.state==='active').length;
   return el('div','row',identity(s),
-    el('div','instance stack',shorten('span',instanceName(i)),shorten('small',db.demo?'演示实例':i.driver_recent?'接收器近期有响应':'接收状态未知')),
+    el('div','instance stack',shorten('span',instanceName(i)),shorten('small',supports(i,'receive')?receiverStatus(i):'不支持收信')),
     el('div','addr',copy(s.short)),
     el('div','auth',s.state!=='active'?'—':count?btn(count+' 个联系人','link',()=>details(s)):el('span','dim','无主动发信权')),
     el('div','state',tag(s)),btn('详情','link last',()=>details(s)));
 }
 function viewGrant([a,b]){
   const available=a.state==='active'&&b.state==='active';
+  const unsupported=!deliveryAvailable(a,b)||has(b.uid,a.uid)&&!deliveryAvailable(b,a);
   return el('div','row grant',identity(a,true),el('div','direction',
-      el('div','',has(b.uid,a.uid)?'← 双向 →':'单向 →'),available?null:el('small','','已暂停')),identity(b,true),
+      el('div','',has(b.uid,a.uid)?'← 双向 →':'单向 →'),!available?el('small','','已暂停'):unsupported?el('small','','含未支持的投递方向'):null),identity(b,true),
       btn('管理','link last',()=>available?pair(a,b):details(a.state==='active'?b:a)));
 }
 function render(){
   if(!db)return;
   const book=tab==='book';
-  for(const t of ['book','pairs','resources']){if(t===tab)$(t).setAttribute('aria-current','page');else $(t).removeAttribute('aria-current');}
-  const inventory=tab==='resources';
-  $('contacts').hidden=inventory;
+  for(const t of tabs){if(t===tab)$(t).setAttribute('aria-current','page');else $(t).removeAttribute('aria-current');}
+  const inventory=tab==='resources',plugins=tab==='plugins';
+  $('contacts').hidden=inventory||plugins;
+  $('plugin-list').hidden=!plugins;
   $('help').hidden=inventory;
   $('resource-help').hidden=$('inventory').hidden=!inventory;
-  document.title=(book?'会话通讯录':inventory?'资源看板':'通信授权')+' · AgentHub';
+  document.title=(book?'会话通讯录':inventory?'资源看板':plugins?'接入插件':'通信授权')+' · AgentHub';
+  if(plugins){renderPlugins();return;}
   if(inventory){resourcePanel.render();return;}
   $('status').hidden=!book;
   $('title').textContent=book?'会话通讯录':'通信授权';
@@ -228,7 +285,7 @@ async function save(op,args,success){
 function add(){
   const target=el('select');
   target.append(option('选择要读取的实例',''));
-  for(const i of db.instances)target.append(option(instanceName(i),i.id));
+  for(const i of db.instances)target.append(option(instanceName(i)+(supports(i,'discovery')?'':' · 会话内登记'),i.id));
   const zone=el('div'),name=input('例如：架构设计');
   const nameField=field('通信名称',name);nameField.hidden=true;
   const gen=modal('添加会话',field('所属实例',target),txt('选定实例后才读取候选。仅登记你确认的会话，不会自动授予通信权限。'),zone,nameField);
@@ -246,6 +303,7 @@ function add(){
     const i=inst(target.value),n=++seq;
     args=null;name.value='';nameField.hidden=true;check();zone.replaceChildren();$('problem').hidden=true;
     if(!i)return;
+    if(!supports(i,'discovery')){zone.append(txt(errors.DISCOVERY_UNSUPPORTED),hint());return;}
     if(!i.can_discover){zone.append(txt(errors.NO_GATEWAY),hint());return;}
     zone.append(txt('正在读取可登记的会话…'));
     try{
@@ -325,7 +383,10 @@ function pair(a,b){
     if(!x||!y)return;
     if(x===y){choices.append(txt('请选择两个不同的会话。'));return;}
     out.checked=has(x.uid,y.uid);inc.checked=has(y.uid,x.uid);
-    function line(from,to,ctl){return el('label','direction-option',ctl,from.short+' → '+to.short);}
+    function line(from,to,ctl){
+      const suffix=deliveryAvailable(from,to)?'':'（当前插件不支持该方向的投递）';
+      return el('label','direction-option',ctl,from.short+' → '+to.short+suffix);
+    }
     choices.append(meta('主动发信方向',el('div','',line(x,y,out),line(y,x,inc))));
     const check=()=>apply.disabled=out.checked===has(x.uid,y.uid)&&inc.checked===has(y.uid,x.uid);
     out.onchange=inc.onchange=check;
@@ -337,7 +398,7 @@ dialog.oncancel=()=>modalGeneration++;
 $('reload').append(icon('reload'));$('reload').onclick=refresh;
 $('magnifier').append(icon('find'));
 $('help').onclick=()=>{modal('让会话自行注册',txt('在需要加入的会话中直接说'),el('div','meta','请把当前会话注册到 AgentHub，通信名称用「架构设计」。'),txt('Codex 使用 agent_register，DSH 使用 agenthub_register。用 whoami 查询身份不会自动登记。完成后刷新通讯录，单独设置通信授权。'));$('actions').append(btn('知道了','primary',closeDialog));};
-for(const id of ['book','pairs','resources'])$(id).onclick=()=>{
+for(const id of tabs)$(id).onclick=()=>{
   tab=id;
   if(id==='resources'){
     reading++;

@@ -75,7 +75,7 @@ def run(base):
         assert state()[name]['restarts']>=1
 
     cli('init','--port','39615')
-    cli('add','--tag','other','--name','Second fake harness','--prefix','OTH')
+    cli('add','--tag','other','--builtin','generic','--name','Second fake harness','--prefix','OTH')
     try:
         cli('start')
         wait(lambda:ready('other') and ready('dsh'),'only local gateways')
@@ -87,6 +87,7 @@ def run(base):
         a=rpc('dsh','sa','register',display='A')
         b=rpc('other','sb','register',display='B')
         book=AddressBook(root/'hub',list(root.glob('*.gateway.json')))
+        assert {i['plugin']['id'] for i in book.directory()['instances']}=={'dsh','generic'}
         book.dispatch('pair',dict(uid=a['uid'],other=b['uid'],outgoing=True,incoming=False,version=book.directory()['version']))
         rid=book.dispatch('resource',dict(action='create',name='共享编译',scope='test',members=[a['uid'],b['uid']]))['resources'][0]['id']
         def res(tag,native,action,**args):
@@ -104,8 +105,17 @@ def run(base):
         assert res('other','sb','confirm',lease_id=second['id'],request_id='confirm')['lease']['state']=='HELD'
         res('other','sb','release',lease_id=second['id'],request_id='release')
         print('PASS gateway and hub fault isolation, automatic restart, durable offer, authorized handoff, confirmation and release')
+        post=res('dsh','sa','post',name='临时检查',purpose='build',minutes=10,request_id='p')['lease']
+        queued=res('other','sb','acquire',resource_id=post['resource_id'],purpose='verify',request_id='q')['lease']
+        assert queued['state']=='WAITING'
         simulate_exit('supervisor')
         assert rpc('dsh','sa','whoami')['uid']==a['uid']
+        assert rpc('other',None,'plugin_info')['plugin']['id']=='generic'
+        res('dsh','sa','release',lease_id=post['id'],request_id='p-done')
+        assert res('other','sb','confirm',lease_id=queued['id'],request_id='claim-temp')['lease']['state']=='HELD'
+        res('other','sb','release',lease_id=queued['id'],request_id='q-done')
+        assert [item['id'] for item in res('dsh','sa','status')['resources']]==[rid]
+        print('PASS plugin bindings and temporary queue survive supervisor restart; confirmation and automatic retirement')
         print('PASS supervisor crash recovery under login watchdog; database identity retained')
         cli('pause')
         wait(lambda:state().get('hub',{}).get('state')=='stopped','pause')

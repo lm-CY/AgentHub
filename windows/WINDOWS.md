@@ -1,4 +1,4 @@
-# AgentHub 0.2.0 · Windows x64 本机版
+# AgentHub 0.3.0 · Windows x64 本机版
 
 ## 使用方式
 
@@ -6,11 +6,13 @@ AgentHub 自有部分采用 [The Unlicense](../LICENSE)。离线包另含第三�
 
 完整解压到本机普通目录。内置 Python 3.14.11、SQLite 和 Node.js 24.22.3。无需安装 Codex、系统 Python、Node、npm 或云端服务。安装包仅包含 AgentHub、适配器和运行环境。没有预置账号、授权、历史记录或模型。
 
-1. **预览**。在解压目录运行 `AgentHub.cmd demo`，只用临时演示数据。关闭终端即可退出。
-2. **新用户安装**。双击 Install.cmd，以当前用户身份安装到 %LOCALAPPDATA%\AgentHub\releases\0.2.0，创建空数据库和一个 DSH 网关，启动后台、托盘及管理界面，并登记当前用户登录启动项。无需管理员权限。安装不会自动修改任何客户端。已安装用户请使用已有的启动入口，勿对现有数据目录重复执行全新安装。
+1. **预览**。双击解压目录的 `Preview.cmd` 或运行 `AgentHub.cmd demo`，只用临时演示数据。按 Ctrl+C 即可退出。
+2. **新用户安装**。双击 Install.cmd，以当前用户身份安装到 %LOCALAPPDATA%\AgentHub\releases\0.3.0，创建空数据库和一个 DSH 网关，启动后台、托盘及管理界面，并登记当前用户登录启动项。无需管理员权限。安装不会自动修改任何客户端。已安装用户请使用已有的启动入口，勿对现有数据目录重复执行全新安装。
 3. **管理入口**。双击绿色托盘图标打开通讯录及资源看板，右击可暂停、恢复、重试或退出。双击安装目录的 AgentHub.cmd 也能再次打开。浏览器关闭后后台仍在运行。管理页面有临时登录链接，请勿共享。
 4. **连接宿主**。只接自己需要的框架。在需要的会话内显式登记；也可以在通讯录中选择可用的原生会话。先单独设置通信授权。在「资源看板」创建资源、添加资源成员。成员资格和通信授权互不替代。
 5. **申请和交接**。使用前请让会话查询资源、申请使用权，收到 HELD 后再工作。忙时可排队。原持有人用完后释放并附说明，下一位收到通知后在期限内确认。详见[资源规则](../docs/RESOURCES.md)。默认通知保存在资源收件箱。主动唤醒需要管理员与预约者双方选择，可能产生模型费用。资源锁用于协作，不会拦截任意第三方程序写入。
+
+可直接在已登记的会话中临时挂牌。看板按「临时」和「固定」分类。接入新框架请先读[插件标准](../docs/PLUGINS.md)和[网关配置](../docs/PLUGIN-SUPERVISOR.md)，旧实例不会根据名字自动绑定清单。
 
 ## 各种组合
 
@@ -25,11 +27,11 @@ AgentHub 自有部分采用 [The Unlicense](../LICENSE)。离线包另含第三�
 
 ```powershell
 $data = Join-Path $env:LOCALAPPDATA 'AgentHub'
-$bin = Join-Path $data 'releases\0.2.0\runtime\python\python.exe'
+$bin = Join-Path $data 'releases\0.3.0\runtime\python\python.exe'
 & $bin -B -X utf8 -m agenthub.supervisor status --data $data
 & $bin -B -X utf8 -m agenthub.supervisor stop --data $data
 # 仅首次添加该实例时执行需要的那一行
-& $bin -B -X utf8 -m agenthub.supervisor add --data $data --tag agy --prefix AGY --name Antigravity
+& $bin -B -X utf8 -m agenthub.supervisor add --data $data --tag agy --builtin antigravity --prefix AGY --name Antigravity
 & $bin -B -X utf8 -m agenthub.supervisor add --data $data --tag codex --prefix CDX --name 'Codex Desktop' --codex auto
 & $bin -B -X utf8 -m agenthub.supervisor open --data $data
 & $bin -B -X utf8 -m agenthub.supervisor autostart --data $data --login off

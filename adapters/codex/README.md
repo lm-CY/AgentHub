@@ -1,4 +1,4 @@
-# AgentHub v0.2.0 · Codex 接入端
+# AgentHub v0.3.0 · Codex 接入端
 
 Codex 有两个独立入口。当前会话通过 stdio MCP 使用工具，实例接收器负责从网关接信并交给原生队列。两者要指向同一实例的 **`export-client` 导出文件**。切勿将中枢管理凭证或包含实例令牌的完整网关配置交给模型。
 
@@ -23,7 +23,7 @@ Codex 有两个独立入口。当前会话通过 stdio MCP 使用工具，实例
 
 ## 共享资源
 
-另有八个资源工具。登记后，管理员还需单独将会话加入资源成员。先用 `resource_status({})` 查到精确 ID，再执行 `resource_acquire`。返回 `HELD` 且租约有效时才能按约定使用。忙时默认加入队列，返回 `WAITING` 后可以继续其他工作。传 `queue:false` 时有冲突会立即报 `RESOURCE_BUSY`。
+另有九个资源工具。日常协作可用 `resource_post` 直接挂牌，传入 `name`、`purpose`、`request_id` 和可选的 `scope`、`minutes`。临时牌超时只提示。以下为固定资源的使用方法。登记后，管理员还需单独将会话加入资源成员。先用 `resource_status({})` 查到精确 ID，再执行 `resource_acquire`。返回 `HELD` 且租约有效时才能按约定使用。忙时默认加入队列，返回 `WAITING` 后可以继续其他工作。传 `queue:false` 时有冲突会立即报 `RESOURCE_BUSY`。
 
 | 工具 | 操作与限制 |
 |---|---|

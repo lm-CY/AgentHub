@@ -1,6 +1,6 @@
-# AgentHub 0.2.0 · 独立运行与资源协作
+# AgentHub 0.3.0 · 独立运行与资源协作
 
-**简体中文** · [English](https://github.com/lm-CY/AgentHub/blob/main/README.en.md)
+**简体中文** · [English](README.en.md)
 
 AgentHub 让不同 AI 框架里的会话互相发消息、预约资源、交接工作。你可以只接入自己需要的框架和会话。
 
@@ -8,11 +8,15 @@ AgentHub 让不同 AI 框架里的会话互相发消息、预约资源、交接�
 
 Windows x64 离线版内置运行环境。即使未安装 Codex 也能运行本机中枢、网关、通讯录、资源看板和托盘。各接入端独立恢复。安装版见 [Windows 说明](windows/WINDOWS.md)，开发者可用 `python tools/windows_bundle.py --cache <下载缓存> --stage <新目录> --output <新压缩包.zip>` 构建。
 
-**资源看板** 支持模块、目录、文件和设备的独占、共享读、限额并发及排队交接。在「登记资源」选择成员后，Agent 才能查看或申请。持有者主动释放时可以附上说明，下一位在接管时限内确认。超期持有进入「待核实」，需要管理员检查后再放行。详见[状态、工具与通知](docs/RESOURCES.md)。
+**临时挂牌** 可直接让 Agent 说出工作内容和预计时间，例如「帮我在搜索模块挂牌，调整搜索排序，预计 20 分钟」。会话用 `resource_post`（DSH 为 `agenthub_resource_post`）自行挂牌，其他获准会话可以预约。超时只提示，释放后按顺序通知，最后一位用完自动撤牌。详见[协作规则](docs/RESOURCES.md)。
 
-![资源看板演示](docs/resources.png)
+**接入插件** 页面显示每个实例声明的能力与接收器状态。第三方宿主可用 [JSON 清单和 Node.js 接口](docs/PLUGINS.md)登记自己的接入插件。管理员也可按[后台配置说明](docs/PLUGIN-SUPERVISOR.md)绑定现有实例。见 [0.3.0 验收](docs/ACCEPTANCE-0.3.md)。
 
-此版本按会话协作协议分配使用权，不能强制阻止任意 Shell、编辑器或未接入进程写文件。资源通知默认进入收件箱，主动唤醒需要双重选择。DSH 和 Codex 各提供八个资源操作。另有[通用资源 MCP](adapters/generic/README.md)和[实验性 Antigravity 资源接入](adapters/antigravity/README.md)，后者尚未完成真实客户端验收，不提供 Antigravity 桌面消息互投。
+**固定资源** 支持模块、目录、文件和设备的独占、共享读、限额并发及排队交接。在「登记资源」选择成员后，Agent 才能查看或申请。持有者主动释放时可以附上说明，下一位在接管时限内确认。超期持有进入「待核实」，需要管理员检查后再放行。详见[状态、工具与通知](docs/RESOURCES.md)。
+
+![资源看板演示](docs/temporary.png)
+
+此版本按会话协作协议分配使用权，不能强制阻止任意 Shell、编辑器或未接入进程写文件。资源通知默认进入收件箱，主动唤醒需要双重选择。DSH 和 Codex 各提供九个资源操作。另有[通用资源 MCP](adapters/generic/README.md)和[实验性 Antigravity 资源接入](adapters/antigravity/README.md)，后者尚未完成真实客户端验收，不提供 Antigravity 桌面消息互投。
 
 ## 通讯录
 
@@ -61,8 +65,8 @@ $R = Join-Path $H "hub"
 $D = Join-Path $H "dsh.gateway.json"
 $C = Join-Path $H "codex.gateway.json"
 py -3 -m agenthub.admin init --root $R
-py -3 -m agenthub.admin add-instance --root $R --name DSH-Pilot --prefix DSH --gateway-file $D --hub-port 38585 --gateway-port 38586
-py -3 -m agenthub.admin add-instance --root $R --name Codex-Pilot --prefix CDX --gateway-file $C --hub-port 38585 --gateway-port 38587
+py -3 -m agenthub.admin add-instance --root $R --builtin dsh --name DSH-Pilot --prefix DSH --gateway-file $D --hub-port 38585 --gateway-port 38586
+py -3 -m agenthub.admin add-instance --root $R --builtin codex --name Codex-Pilot --prefix CDX --gateway-file $C --hub-port 38585 --gateway-port 38587
 py -3 -m agenthub.admin export-client --root $R --gateway-file $D --client-file (Join-Path $H "dsh.client.json")
 py -3 -m agenthub.admin export-client --root $R --gateway-file $C --client-file (Join-Path $H "codex.client.json")
 ```

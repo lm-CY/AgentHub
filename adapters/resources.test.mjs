@@ -21,6 +21,7 @@ import {randomUUID} from 'node:crypto';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const sample={
+  post:{name:'Search',scope:'Demo',purpose:'Check indexing',minutes:20,request_id:'post-1'},
   status:{resource_id:'res:my-id'},
   acquire:{resource_id:'res:my-id',purpose:'更新构建',request_id:'1',queue:true,wake:false,mode:'exclusive'},
   confirm:{lease_id:'lease:one',request_id:'2'},
@@ -39,7 +40,7 @@ test('DSH exposes only cooperative resource actions bound to trusted session ide
     calls.push({op,native,args});
     return {ok:true};
   }}));
-  assert.equal(resourceTools.length,8);
+  assert.equal(resourceTools.length,9);
   assert(!tools.has('agenthub_resource_force_release'));
   assert(!tools.has('agenthub_resource_create'));
   for(const definition of resourceTools){
@@ -58,7 +59,14 @@ test('DSH exposes only cooperative resource actions bound to trusted session ide
     assert.deepEqual(await tool.execute(args,{agent}),{ok:true});
     assert.deepEqual(calls.at(-1),{op:'resource',native:'dsh-test',args:{action,...args}});
   }
-  assert.equal(calls.length,8);
+  assert.equal(calls.length,9);
+});
+
+test('temporary posts have bounded estimates and cannot set permissions or paths',()=>{
+  const t=resourceTools.find(x=>x.action==='post');
+  for(const minutes of [0,-1,0.5,1441,'10',null,NaN])assert.throws(()=>resourceArgs(t,{...sample.post,minutes}));
+  for(const patch of [{paths:['one']},{members:['other']},{wake:true},{name:'a'.repeat(81)}])
+    assert.throws(()=>resourceArgs(t,{...sample.post,...patch}));
 });
 
 test('resource schemas reject bad mode, nonboolean flags, spoofed actions and byte overflows',()=>{
@@ -167,7 +175,8 @@ test('generic MCP requires host conversation metadata and offers resource-only p
   }
   assert.equal((await call('initialize',{protocolVersion:'2025-06-18'})).serverInfo.name,'agenthub-resources');
   const {tools}=await call('tools/list',{});
-  assert.equal(tools.length,10);
+  assert.equal(tools.length,11);
+  assert(tools.some(t=>t.name==='resource_post'));
   assert(!tools.some(s=>s.name==='agent_send'||s.name==='resource_create'));
   const invoke=(_meta,args={})=>call('tools/call',{name:'resource_status',arguments:args,_meta});
   const host={'io.agenthub/nativeSessionId':'host-session-123'};

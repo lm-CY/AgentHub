@@ -1,4 +1,4 @@
-# AgentHub 0.2.0 · Local messaging and resource sharing for AI agents
+# AgentHub 0.3.0 · Local messaging and resource sharing for AI agents
 
 [简体中文](README.md) · **English**
 
@@ -16,20 +16,24 @@ python -B -m agenthub.console --demo
 
 The PowerShell examples use the Windows Python launcher (`py -3`). If you use a Python executable directly, substitute `python` or `python3`. The dashboard and the detailed guides linked below are currently in Chinese.
 
-![Resource dashboard showing active leases, waiting sessions and handoffs](docs/resources.png)
+![Resource dashboard showing active leases, waiting sessions and handoffs](docs/temporary.png)
 
 ## Which hosts can I connect?
 
 The Python hub uses the standard library and SQLite. Each host instance or profile has its own gateway. Codex is optional. The native adapters use Node.js 24.
 
-| Integration | What it supports | Limits in 0.2.0 |
+| Integration | What it supports | Limits in 0.3.0 |
 | --- | --- | --- |
 | [DeepSeek Harness plugin](adapters/dsh/README.md) | Messaging, session discovery, registration and resource tools | For a running session, `auto` and `steer` wait for a model boundary. `queue` uses a follow-up. Idle sessions receive follow-ups. |
 | [Codex MCP server and receiver](adapters/codex/README.md) | Messaging, session discovery, registration and resource tools | `auto` and `queue` use the native queue. Explicit `steer` is rejected. The receiver accepts CLI version `0.172.0-alpha.2` and, on Windows, `0.180.0-alpha.5.1`. |
-| [Generic Model Context Protocol (MCP) server](adapters/generic/README.md) | Identity lookup, registration and eight resource tools | The host must supply a trusted, stable session ID on each call. No messaging, discovery or wake-ups. |
+| [Generic Model Context Protocol (MCP) server](adapters/generic/README.md) | Identity lookup, registration and nine resource tools | The host must supply a trusted, stable session ID on each call. No messaging, discovery or wake-ups. |
 | [Experimental Antigravity integration](adapters/antigravity/README.md) | Registration and resource coordination through a hook and MCP | Tested with synthetic `PreToolUse` events and real MCP over stdio. The desktop client remains unverified. No messaging, discovery or wake-ups. |
 
 **A queued message may start a billable turn.** A loaded Codex thread can run even without `--resume`. Use separate test profiles and a local model stub when testing delivery.
+
+### Register an adapter
+
+Each profile can bind its own `agenthub.json` [manifest](docs/PLUGINS.md). Use `agenthub.supervisor add --tag example --plugin <file>` with a configured data directory or let a trusted adapter call `registerPlugin` from [the Node.js SDK](adapters/plugin.mjs) on a newly provisioned gateway. Binding a manifest does not run code, enroll sessions or grant messaging rights. The **接入插件** (Plugins) page shows declared capabilities separately from the receiver heartbeat. See [background receiver setup](docs/PLUGIN-SUPERVISOR.md).
 
 ## Register sessions and send a message
 
@@ -49,6 +53,12 @@ Sessions join only when explicitly registered. Connecting a gateway or looking u
 Hub storage, host acceptance, confirmed persistence, a wake attempt and a reply are distinct events. None proves that the task finished. If delivery may have happened but the result is unknown, AgentHub records `uncertain` and stops automatic retries. Check the native host before reconciling the receipt. See the [delivery protocol](docs/PROTOCOL.md).
 
 ## Reserve a resource
+
+### Temporary work items
+
+Check `resource_status` first. If a matching item exists, use its ID to queue. Otherwise call `resource_post` (DSH uses `agenthub_resource_post`) with `name`, `purpose`, `request_id` and optionally `scope` and `minutes` (1–1440, default 30). Posting takes the first turn immediately. A temporary item is visible to its creator and the active contacts the creator could message when it was posted, subject to continuing authorization. The estimate is advisory. An overdue holder can renew or release it. Use the resource inbox to check for an offer and confirm within five minutes. Temporary items use exclusive turns without native wake-ups. They leave the board when no holder, offer or waiting session remains. The hub retains history for retries.
+
+### Fixed resources
 
 Register a module, file, directory or device on the resource dashboard and select its members. Membership is separate from messaging permissions. Choose exclusive access, shared reads or a limited number of concurrent slots.
 
@@ -87,8 +97,8 @@ $root = Join-Path $base 'hub'
 $dsh = Join-Path $base 'dsh.gateway.json'
 $codex = Join-Path $base 'codex.gateway.json'
 py -3 -m agenthub.admin init --root $root
-py -3 -m agenthub.admin add-instance --root $root --name DSH-Pilot --prefix DSH --gateway-file $dsh --hub-port 38585 --gateway-port 38586
-py -3 -m agenthub.admin add-instance --root $root --name Codex-Pilot --prefix CDX --gateway-file $codex --hub-port 38585 --gateway-port 38587
+py -3 -m agenthub.admin add-instance --root $root --builtin dsh --name DSH-Pilot --prefix DSH --gateway-file $dsh --hub-port 38585 --gateway-port 38586
+py -3 -m agenthub.admin add-instance --root $root --builtin codex --name Codex-Pilot --prefix CDX --gateway-file $codex --hub-port 38585 --gateway-port 38587
 py -3 -m agenthub.admin export-client --root $root --gateway-file $dsh --client-file (Join-Path $base 'dsh.client.json')
 py -3 -m agenthub.admin export-client --root $root --gateway-file $codex --client-file (Join-Path $base 'codex.client.json')
 ```
@@ -121,7 +131,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 node --test adapters/codex/test.mjs adapters/dsh/test/driver.test.mjs adapters/discovery.test.mjs adapters/resources.test.mjs
 ```
 
-The [0.2.0 acceptance report](docs/ACCEPTANCE-0.2.md) records [89 Python tests](evidence/v020-python.txt) and [29 Node.js tests](evidence/v020-node.txt). The multi-process routing test uses one hub, three gateways and eleven synthetic identities with simulated native drivers.
+The [0.3.0 acceptance report](docs/ACCEPTANCE-0.3.md) covers temporary handoffs and plugin registration. The [0.2.0 acceptance report](docs/ACCEPTANCE-0.2.md) records [89 Python tests](evidence/v020-python.txt) and [29 Node.js tests](evidence/v020-node.txt). The multi-process routing test uses one hub, three gateways and eleven synthetic identities with simulated native drivers.
 
 Separate [Windows integration checks](evidence/v020-native.txt) used the official Codex CLI and App Server with the DSH `0.4.0-rc.1` kernel. [DSH Desktop checks](evidence/v020-desktop.txt) used a temporary `0.3.0-rc.4` profile. Both used deterministic local model stubs. These checks do not establish Codex Desktop UI compatibility. The [standalone smoke test](evidence/standalone-smoke.txt) covers local service recovery without Codex on the search path.
 

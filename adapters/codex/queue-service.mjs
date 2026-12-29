@@ -13,7 +13,7 @@ function remoteCall(endpoint,token,method,params,deadline) {
     const timer=setTimeout(()=>finish(false),deadline);
     try{ws=new WebSocket(endpoint,{headers:{Authorization:'Bearer '+token}});}catch{return finish(false);}
     const write=obj=>{if(!done)try{ws.send(JSON.stringify(obj));}catch{finish(false);}};
-    ws.addEventListener('open',()=>write({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'agenthub-codex',version:'0.2.0'}}}));
+    ws.addEventListener('open',()=>write({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'agenthub-codex',version:'0.3.0'}}}));
     ws.addEventListener('message',ev=>{
       let m;try{m=JSON.parse(ev.data);}catch{return;}
       if(m.id===1){

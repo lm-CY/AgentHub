@@ -68,7 +68,7 @@ try{
  assert.equal((await call('initialize',{protocolVersion:'2024-11-05'})).result.serverInfo.name,'agenthub-codex');
  const {tools}= (await call('tools/list',{})).result;
  assert.deepEqual(tools.map(t=>t.name).sort(),['agent_list','agent_register','agent_reply','agent_send','agent_status','agent_whoami',
-   'resource_ack','resource_acquire','resource_cancel','resource_confirm','resource_inbox','resource_release','resource_renew','resource_status']);
+   'resource_ack','resource_acquire','resource_cancel','resource_confirm','resource_inbox','resource_post','resource_release','resource_renew','resource_status']);
  assert.deepEqual(tools.find(t=>t.name==='agent_register').inputSchema.required,['name']);
  const invoke=async(threadId,name,args={})=>{
    const {result}=await call('tools/call',{name,arguments:args,_meta:{threadId}});

@@ -2,7 +2,8 @@
 #runtime{gap:9px}
 #runtime.partial i{background:#c97815;box-shadow:0 0 0 4px #fff2db}
 #runtime:hover{color:var(--green)}
-#inventory .toolbar select{min-width:125px}
+#inventory .toolbar select{min-width:125px;max-width:21%}
+#inventory .toolbar .search{min-width:170px;width:auto;flex:1 1 35%}
 #resource-reload{border:1px solid var(--line);min-height:40px;width:40px}
 .rollup{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
 .metric{display:flex;align-items:center;justify-content:space-between;min-width:0;min-height:71px;gap:5px;padding:14px 20px;border-radius:12px;border:1px solid var(--line);background:#fff;box-shadow:0 2px 4px #16282203}
@@ -22,10 +23,12 @@
 .mobile-caption{display:none}
 .resource-title{justify-content:flex-start;text-align:left;min-width:0}
 .resource-title:hover strong{color:var(--green);text-decoration:underline}
+.resource-row[data-kind=temporary] .resource-title small{color:#6b4f99}
+.estimate{font-variant-numeric:tabular-nums}
 .res-badges{gap:4px}
 .badge.HELD{background:#e7f2ff;color:#28588f}
 .badge.OFFERED{background:#efeaff;color:#6a49a5}
-.badge.SUSPECT,.badge.OVERLAP{background:#fff0db;color:#874603}
+.badge.SUSPECT,.badge.OVERLAP,.badge.LATE{background:#fff0db;color:#874603}
 .badge.BLOCKED{background:#edf0f1;color:#525f5e}
 .lease-time{font-variant-numeric:tabular-nums}
 .res-title,.entry-title,.fact,.controls,.member-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
@@ -66,8 +69,11 @@
  .resource-row{padding-inline:16px;gap:10px;grid-template-columns:minmax(0,1fr) 82px minmax(0,1.38fr) minmax(0,1.25fr) 86px 35px}
 }
 @media(max-width:760px){
- nav{gap:24px}
- #inventory .toolbar select{min-width:0}
+ nav{gap:clamp(8px,3.5vw,24px)}
+ #inventory .toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #inventory .toolbar .search{grid-column:1/-1;grid-row:1;width:calc(100% - 48px)}
+ #resource-reload{grid-column:3;grid-row:1;justify-self:end}
+ #inventory .toolbar select{min-width:0;max-width:100%;padding-inline:7px 2px;font-size:13px}
  .rollup{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
  .metric{padding:12px;min-height:48px}
  .metric strong{font-size:20px}
@@ -84,6 +90,8 @@
  .resource-row>.link{grid-column:2;grid-row:4}
 }
 @media(max-width:430px){
+ nav{justify-content:space-between;gap:5px}
+ nav button{font-size:13px;padding-inline:2px}
  .mode{gap:3px}
  #demo{font-size:11px}
  .controls{gap:6px}
@@ -92,4 +100,8 @@
  .badge{white-space:nowrap}
  .metric{padding:10px}
  .resource-title strong{font-size:16px}
+}
+@media(max-width:365px){
+ #inventory .toolbar select{font-size:12px;padding-inline:4px 0}
+ .mode #demo{font-size:10px;padding-inline:4px}
 }

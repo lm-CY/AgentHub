@@ -2,11 +2,12 @@
 import sqlite3
 import time
 import re
-from . import resources
+from . import resources, plugins
 from .store import (Fault, need, meta, num, scalar, event, register, active_pair,
     public, sweep, token, ident, digest, dump, transaction, textfield, PROTOCOL)
 
 FIELDS={
+ 'plugin_register':{'epoch','manifest'},'plugin_info':{'epoch'},
  'resource':{'epoch','native','data'},
  'join':{'protocol','capabilities'},'ping':{'epoch'},'register':{'epoch','native','display','workspace'},
  'snapshot':{'epoch'},'send':{'epoch','native','to','body','request_id','mode','ref'},
@@ -38,8 +39,14 @@ def snapshot(db,i):
         UNION SELECT g.source FROM grants g JOIN sessions s ON s.uid=g.target WHERE s.instance=?) ORDER BY short""",(i,i,i))
     grantrows=db.execute("""SELECT g.source,g.target FROM grants g JOIN sessions s ON g.source=s.uid
         JOIN sessions t ON g.target=t.uid WHERE s.instance=? OR t.instance=? ORDER BY g.source,g.target""",(i,i))
+    sessions=[dict(r) for r in rows]
+    # Omit unavailable routes from the contact picker. Resource sharing can
+    # still use the underlying grants, even with a resource-only host.
+    unavailable=sorted(j for j in {s['instance'] for s in sessions}
+                       if not plugins.allows(plugins.get(db,j),'receive'))
     return {'instance_id':i,'version':num(db,'version'),'ttl':num(db,'policy_ttl'),
-            'sessions':[dict(r) for r in rows],'grants':[list(r) for r in grantrows],
+            'plugin':plugins.get(db,i),
+            'no_receive':unavailable,'sessions':sessions,'grants':[list(r) for r in grantrows],
             'grant_versions':[list(r) for r in db.execute("""SELECT g.source,g.target,v.generation FROM grants g
               JOIN grant_generations v ON v.source=g.source AND v.target=g.target
               JOIN sessions s ON g.source=s.uid JOIN sessions t ON g.target=t.uid
@@ -76,6 +83,9 @@ def send(db,i,a,now):
         tu=target['uid']; root_s=fu;root_t=tu
     need(target['state']=='active','DENIED','Target not active',403)
     need(target['instance']!=i,'LOCAL_ONLY','Same-instance delivery belongs to the native adapter',409)
+    destination=plugins.get(db,target['instance'])
+    plugins.require(destination,'receive')
+    if mode=='steer': plugins.require(destination,'steer')
     count=scalar(db,"SELECT COUNT(*) FROM messages WHERE target=? AND state IN ('accepted','waiting_peer','retry_scheduled','delivering','uncertain')",(tu,))
     need(count < num(db,'queue_capacity'),'QUEUE_CAPACITY',status=429)
     rate=scalar(db,'SELECT COUNT(*) FROM messages WHERE source=? AND target=? AND created>?',(fu,tu,now-num(db,'rate_seconds')))
@@ -90,7 +100,9 @@ def send(db,i,a,now):
 def claim(db,i,epoch,now):
     db.execute('UPDATE instances SET driver=? WHERE id=?',(now,i))
     if num(db,'paused'): return {'job':None}
-    notice=resources.claim_notice(db,i,epoch,now)
+    plugin=plugins.get(db,i)
+    if not plugins.allows(plugin,'receive'): return {'job':None}
+    notice=resources.claim_notice(db,i,epoch,now) if plugins.allows(plugin,'wake') else None
     if notice is not None: return {'job':notice}
     row=db.execute("""SELECT m.*,t.native AS dest_native FROM messages m
       JOIN sessions t ON t.uid=m.target JOIN sessions s ON s.uid=m.source
@@ -158,15 +170,26 @@ def dispatch(db,credential,op,a,clock=time.time):
                reason=CASE WHEN started=1 THEN 'session_changed_after_begin' ELSE 'session_changed_before_begin' END,
                lease=NULL,lease_until=NULL,updated=? WHERE state='delivering'
                AND target IN (SELECT uid FROM sessions WHERE instance=?)""",(now,i))
-            return {'epoch':ep,'protocol':PROTOCOL,'policy_version':num(db,'version'),'instance_id':i}
+            return {'epoch':ep,'protocol':PROTOCOL,'policy_version':num(db,'version'),
+                    'instance_id':i,'plugin':plugins.get(db,i)}
         need(inst['epoch'] and a.get('epoch')==inst['epoch'],'STALE_EPOCH',status=409)
         db.execute('UPDATE instances SET seen=? WHERE id=?',(now,i))
         if op=='ping': return {'protocol':PROTOCOL,'policy_version':num(db,'version')}
+        if op in ('plugin_register','plugin_info'):
+            info=(plugins.bind_db(db,i,a.get('manifest'),operator=False)
+                  if op=='plugin_register' else plugins.get(db,i))
+            return {'instance_id':i,'prefix':inst['prefix'],'plugin':info}
         if op=='register': return register(db,i,a,now)
         if op=='snapshot': return snapshot(db,i)
         if op=='resource':
+            manifest=plugins.get(db,i)
+            plugins.require(manifest,'resources')
+            if type(a.get('data')) is dict and a['data'].get('wake') is True:
+                plugins.require(manifest,'wake')
             return resources.agent(db,my_session(db,i,a,True)['uid'],a.get('data'),now)
-        if op=='send': return send(db,i,a,now)
+        if op=='send':
+            plugins.require(plugins.get(db,i),'send')
+            return send(db,i,a,now)
         if op=='status':
             s=my_session(db,i,a)
             r=get_msg(db,textfield(a.get('ref'),'ref',256))

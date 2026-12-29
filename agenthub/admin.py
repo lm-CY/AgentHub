@@ -2,7 +2,7 @@
 import argparse, hmac, json, os, re, sqlite3, sys, time
 from pathlib import Path
 from contextlib import closing
-from . import store as st
+from . import store as st, plugins
 def parser():
     p=argparse.ArgumentParser(description=__doc__);cmd=p.add_subparsers(dest='cmd',required=True)
     def command(name):
@@ -11,6 +11,13 @@ def parser():
     k=command('add-instance');k.add_argument('--name',required=True);k.add_argument('--prefix',required=True)
     k.add_argument('--gateway-file',required=True);k.add_argument('--hub-port',type=int,default=38585)
     k.add_argument('--gateway-port',type=int,required=True)
+    for target in (k, command('bind-plugin')):
+        binding = target is not k
+        if binding: target.add_argument('--instance',required=True)
+        group=target.add_mutually_exclusive_group(required=binding)
+        group.add_argument('--plugin',metavar='MANIFEST')
+        group.add_argument('--builtin',choices=plugins.BUILTINS)
+    command('plugins')
     k=command('export-client');k.add_argument('--gateway-file',required=True);k.add_argument('--client-file',required=True)
     for x in ['allow','revoke']:
         k=command(x);k.add_argument('source');k.add_argument('target')
@@ -29,13 +36,27 @@ def run(a):
     with closing(st.connection(root)) as db,st.transaction(db):
         st.need(isinstance(key,str) and hmac.compare_digest(st.digest(key),st.meta(db,'admin_digest')),'ADMIN_UNAVAILABLE',status=403)
         st.sweep(db,now)
+        if a.cmd=='plugins':
+            return [dict(instance_id=i,name=n,prefix=p,plugin=plugins.get(db,i))
+                    for i,n,p in db.execute("SELECT id,name,prefix FROM instances ORDER BY name,id")]
+        if a.cmd in ('add-instance','bind-plugin'):
+            try:
+                manifest=(plugins.builtin(a.builtin) if getattr(a,'builtin',None) else
+                          plugins.load(a.plugin) if getattr(a,'plugin',None) else None)
+            except ValueError as exc:
+                raise st.Fault('INVALID_PLUGIN',str(exc)) from None
+            if a.cmd=='bind-plugin':
+                return plugins.bind_db(db,a.instance,manifest)
         if a.cmd=='add-instance':
             st.need(0<a.hub_port<65536 and 0<a.gateway_port<65536 and a.hub_port!=a.gateway_port,'INVALID','A distinct TCP port is required for the gateway')
             f=Path(a.gateway_file).resolve()
             instance,key=st.add_instance(db,a.name,a.prefix)
+            if manifest is not None: plugins.bind_db(db,instance,manifest)
             config={'instance_id':instance,'instance_token':key,'prefix':a.prefix,'name':a.name,
                 'gateway_token':st.token(),'state_dir':str(f.parent/(f.stem+'.state')),
                 'hub_url':f'http://127.0.0.1:{a.hub_port}','listen_port':a.gateway_port}
+            if manifest is not None:
+                config['plugin']=manifest
             st.securefile(f,config)
             return {'instance_id':instance,'gateway_file':str(f)}
         if a.cmd=='export-client':

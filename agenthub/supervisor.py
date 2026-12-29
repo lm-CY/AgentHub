@@ -4,6 +4,7 @@ The Windows distribution uses its embedded interpreter and private Node runtime.
 from __future__ import annotations
 import argparse
 import contextlib
+import hashlib
 import http.client
 import json
 import os
@@ -11,13 +12,14 @@ from pathlib import Path
 import queue
 import re
 import socket
+import sqlite3
 import subprocess as sp
 import sys
 import threading
 import time
 import webbrowser
 
-from . import __version__, admin, store
+from . import __version__, admin, plugins, store
 from .winprocess import Job, autostart
 
 APP = Path(__file__).resolve().parent.parent
@@ -107,20 +109,91 @@ def setup(root, *, codex=None, dsh=True, port=38585):
         port=free_port(port,ports)
     for tag,name,prefix,required in [('dsh','DSH Desktop','DSH',dsh),('codex','Codex Desktop','CDX',bool(codex))]:
         if required and not (root/(tag+'.gateway.json')).exists():
-            add_gateway(root,tag,name,prefix,port,free_port(port+1,ports))
+            add_gateway(root,tag,name,prefix,port,free_port(port+1,ports),builtin=tag)
     save(cfgfile,dict(hub_port=port,codex=str(codex) if codex else None,disabled=[]))
 
 
-def add_gateway(root,tag,name,prefix,hub_port,port):
-    if not re.fullmatch('[a-z][a-z0-9-]{0,30}',tag) or tag in ('hub','receiver'):
+def check_tag(tag):
+    if not tag or not re.fullmatch('[a-z][a-z0-9-]{0,30}',tag) or tag in ('hub','receiver'):
         raise ValueError('invalid instance tag')
+
+
+def add_gateway(root,tag,name,prefix,hub_port,port,*,plugin=None,builtin=None):
+    check_tag(tag)
     gateway=root/(tag+'.gateway.json')
     client=root/(tag+'.client.json')
     if gateway.exists() or client.exists():raise FileExistsError('已有同名实例')
     base=['--root',str(root/'hub'),'--gateway-file',str(gateway)]
-    admin.run(admin.parser().parse_args(['add-instance',*base,'--name',name,'--prefix',prefix,
-        '--hub-port',str(hub_port),'--gateway-port',str(port)]))
+    args=['add-instance',*base,'--name='+name,'--prefix='+prefix,'--hub-port',str(hub_port),'--gateway-port',str(port)]
+    if plugin:args.extend(['--plugin',str(plugin)])
+    if builtin:args.extend(['--builtin',builtin])
+    created=admin.run(admin.parser().parse_args(args))
     admin.run(admin.parser().parse_args(['export-client',*base,'--client-file',str(client)]))
+    return created['instance_id']
+
+
+def receiver_approval(path,manifest):
+    """An executable is trusted separately by the operator, never by the manifest."""
+    if not manifest or manifest['receiver']!='managed':
+        raise ValueError('只有 managed 插件可以指定独立接收器')
+    path=Path(path)
+    if (not path.is_absolute() or str(path).startswith(('//','\\\\'))
+            or path.suffix!='.mjs' or ':' in str(path)[2:] or path.is_symlink()):
+        raise ValueError('接收器必须是本机绝对路径的 .mjs 文件')
+    path=path.resolve(strict=True)
+    if str(path).startswith(('//','\\\\')) or path.suffix!='.mjs' or not path.is_file():
+        raise ValueError('接收器必须是本机绝对路径的 .mjs 文件')
+    with path.open('rb') as f:
+        digest=hashlib.file_digest(f,'sha256').hexdigest()
+    return dict(path=str(path),sha256=digest,manifest=store.digest(store.dump(manifest)))
+
+
+def checked_instance(root,tag,*,need_client=True):
+    """Do not pass a different instance's credentials to a managed receiver."""
+    check_tag(tag)
+    gateway=read(root/(tag+'.gateway.json'))
+    client=root/(tag+'.client.json')
+    if need_client and (client.is_symlink() or read(client)!=dict(listen_port=gateway['listen_port'],gateway_token=gateway['gateway_token'])):
+        raise ValueError('客户端文件与网关不对应')
+    ident=gateway['instance_id']
+    with contextlib.closing(store.connection(root/'hub')) as db:
+        valid=store.scalar(db,'SELECT 1 FROM instances WHERE id=? AND prefix=? AND credential=?',
+                           (ident,gateway['prefix'],store.digest(gateway['instance_token'])))
+    if not valid:raise ValueError('网关与当前中枢不对应')
+    return ident
+
+
+def configure_plugin(root,a):
+    """Called only under the stopped supervisor's exclusive local lock."""
+    check_tag(a.tag)
+    settings=read(root/STATE)
+    builtin=a.builtin
+    manifest=plugins.load(a.plugin) if a.plugin else plugins.builtin(builtin) if builtin else None
+    if a.codex:
+        if a.receiver or a.tag!='codex' or a.plugin or builtin not in (None,'codex'):
+            raise ValueError('--codex 仅供独立的内置 codex 实例使用')
+        builtin='codex'
+        manifest=plugins.builtin(builtin)
+    approval=receiver_approval(a.receiver,manifest) if a.receiver is not None else None
+    if a.action=='bind':
+        if not manifest or a.name or a.prefix:
+            raise ValueError('bind 必须指定插件且保持原实例名称和前缀')
+        ident=checked_instance(root,a.tag,need_client=bool(approval or a.codex))
+        plugins.bind(root/'hub',ident,manifest)
+    else:
+        name=a.name or (manifest and manifest['name'])
+        prefix=a.prefix or (manifest and manifest['prefix'])
+        if not name or not prefix:raise ValueError('请指定 --plugin，或 --name 和 --prefix')
+        used={read(x)['listen_port'] for x in root.glob('*.gateway.json')}
+        hp=settings['hub_port']
+        if manifest and prefix!=manifest['prefix']:raise ValueError('实例和插件的前缀必须一致')
+        ident=add_gateway(root,a.tag,name,prefix,hp,free_port(hp+1,used|{hp}),plugin=a.plugin,builtin=builtin)
+    # Binding without an explicitly granted receiver revokes old launch permission.
+    receivers=settings.setdefault('receivers',{})
+    if approval:receivers[a.tag]=dict(approval,instance_id=ident)
+    else:receivers.pop(a.tag,None)
+    if a.tag=='codex':settings['codex']=a.codex
+    save(root/STATE,settings)
 
 
 def find_codex(configured):
@@ -157,8 +230,9 @@ def child_env():
 
 
 class Worker:
-    def __init__(self, name, port, command):
+    def __init__(self, name, port, command, *, gateway=None, external=False):
         self.name,self.port,self.command=name,port,command
+        self.gateway,self.external=gateway,external
         self.state='stopped'
         self.reason=''
         self.proc=self.job=None
@@ -223,8 +297,11 @@ class Worker:
         if self.failures:self.restarts+=1
         self.started=now
         self.next=self.checked=now+.3
-        self.proc=sp.Popen(args,env={**child_env(),**extra},cwd=APP,creationflags=FLAGS,
-                           stdin=sp.PIPE if self.name=='receiver' else sp.DEVNULL,
+        env=child_env()
+        if self.external:
+            env={k:env[k] for k in ('SystemRoot','WINDIR','TEMP','TMP') if k in env}
+        self.proc=sp.Popen(args,env={**env,**extra},cwd=APP,creationflags=FLAGS,shell=False,
+                           stdin=sp.PIPE if self.gateway and not self.external else sp.DEVNULL,
                            stdout=sp.DEVNULL,stderr=sp.DEVNULL)
         self.job=Job(self.proc)
         self.state='starting'
@@ -247,8 +324,7 @@ class Host:
         for cfg in sorted(root.glob('*.gateway.json')):
             name=cfg.name[:-len('.gateway.json')]
             try:
-                if name in ('hub','receiver') or not re.fullmatch('[a-z][a-z0-9-]{0,30}',name):
-                    raise ValueError
+                check_tag(name)
                 info=read(cfg)
                 if info['hub_url']!='http://127.0.0.1:'+str(self.settings['hub_port']):raise ValueError
                 gateway_port=info['listen_port']
@@ -257,15 +333,29 @@ class Host:
                 self.configs.append(cfg)
             except (ValueError,KeyError,OSError,TypeError):
                 self.log('ignored invalid gateway file '+cfg.name)
-        if 'codex' in self.workers and self.settings.get('codex'):
-            self.workers['receiver']=Worker('receiver',None,self.receiver)
         self.disabled=set(self.settings.get('disabled',[]))-{'hub'}
-        if 'codex' in self.disabled:self.disabled.add('receiver')
+        receivers=self.settings.get('receivers',{})
+        for cfg in self.configs:
+            tag=cfg.name[:-len('.gateway.json')]
+            if tag in receivers:
+                name='receiver:'+tag
+                self.workers[name]=Worker(name,None,lambda tag=tag:self.external_receiver(tag),
+                                          gateway=tag,external=True)
+            elif tag=='codex' and self.settings.get('codex'):
+                # Preserve the built-in adapter granted by pre-manifest installations.
+                name='receiver'
+                self.workers[name]=Worker(name,None,self.receiver,gateway=tag)
+            else:continue
+            if tag in self.disabled:self.disabled.add(name)
 
     def add(self,name,port,args):
         self.workers[name]=Worker(name,port,lambda:([str(PY),'-B','-X','utf8','-m',*args],{},''))
 
     def receiver(self):
+        ident=checked_instance(self.root,'codex')
+        manifest=plugins.lookup(self.root/'hub',ident)
+        if manifest and (manifest['id']!='codex' or manifest['receiver']!='managed'):
+            return None,{},'当前插件不使用内置 Codex 接收器'
         path=find_codex(self.settings['codex'])
         if not path:return None,{},'未找到可用的 Codex，消息保留在中枢'
         if not NODE.is_file():return None,{},'缺少独立 Node.js 运行时'
@@ -274,6 +364,20 @@ class Host:
             AGENTHUB_GATEWAY_FILE=str(self.root/'codex.client.json'),
             AGENTHUB_CODEX_HOME=str(Path.home()/'.codex'),
             AGENTHUB_CODEX_BIN=str(path),AGENTHUB_CODEX_USER_HOME=str(Path.home())),''
+
+    def external_receiver(self,tag):
+        approval=self.settings['receivers'][tag]
+        if not NODE.is_file():return None,{},'缺少独立 Node.js 运行时'
+        try:
+            ident=checked_instance(self.root,tag)
+            manifest=plugins.lookup(self.root/'hub',ident)
+            checked=receiver_approval(approval['path'],manifest)
+            if approval!=dict(checked,instance_id=ident):
+                raise ValueError('approval mismatch')
+        except (KeyError,TypeError,OSError,ValueError,store.Fault):
+            return None,{},'接收器、插件或实例已变更，请核对后重新绑定'
+        command=[str(NODE),'--',checked['path']]
+        return command,dict(AGENTHUB_GATEWAY_FILE=str(self.root/(tag+'.client.json'))),''
 
     def log(self,text):
         try:
@@ -335,7 +439,7 @@ class Host:
                         if w.name in self.disabled:
                             w.state='disabled'
                             continue
-                        if w.name=='receiver' and not w.proc and self.workers['codex'].state!='running':continue
+                        if w.gateway and not w.proc and self.workers[w.gateway].state!='running':continue
                         try:w.poll(now)
                         except Exception as e:
                             self.log(w.name+' '+type(e).__name__)
@@ -387,7 +491,7 @@ def watch(root,show_tray):
 
 def main():
     p=argparse.ArgumentParser(description='AgentHub 本机服务')
-    p.add_argument('action',choices=['init','add','watch','serve','start','open','pause','resume','retry','stop','status','autostart'])
+    p.add_argument('action',choices=['init','add','bind','watch','serve','start','open','pause','resume','retry','stop','status','autostart'])
     p.add_argument('--data',type=Path,default=DEFAULT)
     p.add_argument('--no-tray',action='store_true')
     p.add_argument('--codex',help='explicit Codex executable or auto')
@@ -397,8 +501,15 @@ def main():
     p.add_argument('--tag')
     p.add_argument('--name')
     p.add_argument('--prefix')
+    group=p.add_mutually_exclusive_group()
+    group.add_argument('--plugin',type=Path,metavar='MANIFEST',help='add/bind a declarative plugin manifest')
+    group.add_argument('--builtin',choices=plugins.BUILTINS,help='add/bind a shipped plugin manifest')
+    p.add_argument('--receiver',type=Path,metavar='ABSOLUTE.mjs',
+                   help='explicitly authorize a trusted local Node.js receiver for this instance')
     a=p.parse_args()
     root=a.data.resolve()
+    if a.action not in ('add','bind') and (a.plugin or a.builtin or a.receiver):
+        p.error('插件参数仅限 add 或 bind 使用')
     if a.action=='init':
         setup(root,codex=a.codex,dsh=not a.without_dsh,port=a.port)
         return
@@ -409,16 +520,14 @@ def main():
     if a.action=='autostart':
         print('login:',autostart(root,a.login))
         return
-    if a.action=='add':
-        if running(root):p.error('请先停止后台')
-        if not (a.tag and a.name and a.prefix):p.error('请指定 --tag、--name 和 --prefix')
-        settings=read(root/STATE)
-        used={read(x)['listen_port'] for x in root.glob('*.gateway.json')}
-        hp=settings['hub_port']
-        add_gateway(root,a.tag,a.name,a.prefix,hp,free_port(hp+1,used|{hp}))
-        if a.codex and a.tag=='codex':
-            settings['codex']=a.codex
-            save(root/STATE,settings)
+    if a.action in ('add','bind'):
+        owner=lock(root)
+        if not owner:p.error('请先停止后台')
+        with owner:
+            try:configure_plugin(root,a)
+            except (ValueError,store.Fault) as exc:p.error(str(exc))
+            except (OSError,sqlite3.Error,KeyError,TypeError) as exc:
+                p.error('请检查实例、路径和文件权限 ('+type(exc).__name__+')')
         return
     if a.action=='watch':
         watch(root,not a.no_tray)

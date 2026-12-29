@@ -5,10 +5,12 @@ FILES = """.gitignore
 ACCEPTANCE.md
 AgentHub.cmd
 LICENSE
+README.en.md
 README.md
 THIRD_PARTY_NOTICES.md
 WINDOWS-ACCEPTANCE.md
 adapters/codex/README.md
+adapters/codex/agenthub.json
 adapters/codex/native-windows.mjs
 adapters/codex/isolated-test.py
 adapters/codex/mcp.mjs
@@ -18,6 +20,7 @@ adapters/codex/receiver-core.mjs
 adapters/codex/receiver.mjs
 adapters/codex/test.mjs
 adapters/common.mjs
+adapters/plugin.mjs
 adapters/mcp-server.mjs
 adapters/resource-tools.mjs
 adapters/resources.test.mjs
@@ -26,10 +29,13 @@ adapters/antigravity/tickets.mjs
 adapters/antigravity/mcp.mjs
 adapters/antigravity/isolated-test.mjs
 adapters/antigravity/README.md
+adapters/antigravity/agenthub.json
 adapters/generic/mcp.mjs
 adapters/generic/README.md
+adapters/generic/agenthub.json
 adapters/discovery.test.mjs
 adapters/dsh/README.md
+adapters/dsh/agenthub.json
 adapters/dsh/cordis.patch.yml
 adapters/dsh/driver.mjs
 adapters/dsh/discovery.mjs
@@ -45,6 +51,7 @@ agenthub/core.py
 agenthub/gateway.py
 agenthub/hub.ico
 agenthub/installer.py
+agenthub/plugins.py
 agenthub/supervisor.py
 agenthub/winprocess.py
 agenthub/wintray.py
@@ -57,6 +64,11 @@ agenthub/web/ui.js
 agenthub/web/resources.js
 agenthub/web/resources.css
 docs/MIGRATION.md
+docs/PLUGINS.md
+docs/PLUGIN-SUPERVISOR.md
+docs/plugins.png
+docs/temporary.png
+docs/ACCEPTANCE-0.3.md
 docs/PROTOCOL.md
 docs/REGISTRATION.md
 docs/DSH-DISCOVERY.md
@@ -94,6 +106,7 @@ evidence/v020-native.txt
 evidence/v020-node.txt
 evidence/v020-python.txt
 evidence/v020-ui.txt
+evidence/v030.txt
 examples/migration-blocked.json
 examples/migration-match.json
 tests/e2e_helpers.py
@@ -104,21 +117,25 @@ tests/test_end_to_end.py
 tests/test_gateway.py
 tests/test_migration.py
 tests/test_resources.py
+tests/test_temporary.py
+tests/test_plugins.py
+tests/test_plugin_supervisor.py
 tests/standalone_smoke.py
 windows/AgentHub.cmd
 windows/Install.cmd
+windows/Preview.cmd
 windows/WINDOWS.md
 windows/receive.mjs
 tools/windows_bundle.py
 tools/migration.py
 tools/package.py""".splitlines()
 BASE=Path(__file__).resolve().parent.parent
-PREFIX='AgentHub-v0.2.0/'
+PREFIX='AgentHub-v0.3.0/'
 def sha(data):return hashlib.sha256(data).hexdigest()
 def build_dsh(output,data):
     manifest = json.loads(data['adapters/dsh/package.json'])
     paths = ['package.json', *manifest['files']]
-    assert manifest['version']=='0.2.0' and len(set(paths))==len(paths)
+    assert manifest['version']=='0.3.0' and len(set(paths))==len(paths)
     shared = {'common.mjs':'adapters/common.mjs', 'resource-tools.mjs':'adapters/resource-tools.mjs',
               'LICENSE':'LICENSE', 'THIRD_PARTY_NOTICES.md':'THIRD_PARTY_NOTICES.md'}
     files = {'package/'+p:data[shared.get(p,'adapters/dsh/'+p)] for p in paths}

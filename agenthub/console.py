@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import gateway, store as st
-from . import resources
+from . import resources, plugins
 
 ASSETS = Path(__file__).parent / "web"
 ROUTES = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"),
@@ -80,8 +80,10 @@ class AddressBook:
             now = time.time()
             for row in db.execute("SELECT id,name,prefix,driver FROM instances ORDER BY name,id"):
                 ident = row["id"]
+                plugin=plugins.get(db,ident)
                 instances.append(dict(id=ident, name=row["name"], prefix=row["prefix"],
-                                      can_discover=self.demo or ident in self.targets,
+                                      plugin=plugin,
+                                      can_discover=(self.demo or ident in self.targets) and plugins.allows(plugin,'discovery'),
                                       driver_recent=0 <= now-row["driver"] < st.num(db, "driver_ttl")))
             sessions = [dict(r) for r in db.execute(
                 "SELECT uid,short,instance,native,display,workspace,state FROM sessions ORDER BY display,short")]
@@ -92,6 +94,8 @@ class AddressBook:
     def fetch(self, instance, *, fresh=True):
         """No network I/O inside a SQLite transaction. Discovery is strictly on demand."""
         st.need(type(fresh) is bool, "INVALID")
+        with self.database() as db:
+            plugins.require(plugins.get(db,instance),'discovery')
         if self.demo:
             with self.database() as db:
                 prefix = st.scalar(db, "SELECT prefix FROM instances WHERE id=?", (instance,))
@@ -154,6 +158,7 @@ class AddressBook:
                 "STALE_SELECTION", status=409)
         with self.database() as db:
             st.need(time.time() < expires, "STALE_SELECTION", status=409)
+            plugins.require(plugins.get(db,instance),'discovery')
             st.need(not st.scalar(db, "SELECT 1 FROM sessions WHERE instance=? AND native=?",
                                   (instance,native)), "ALREADY_REGISTERED", status=409)
             return st.register(db,instance,dict(native=native,display=name,workspace=row["workspace"]),time.time())
@@ -282,6 +287,7 @@ def demo_book(root):
         members = []
         for name, prefix, rows in [("Codex Desktop","CDX",[2,3,4]),("DSH Desktop","DSH",[1,4])]:
             instance,_ = st.add_instance(db,name,prefix)
+            plugins.bind_db(db,instance,plugins.builtin('codex' if prefix=='CDX' else 'dsh'))
             for i in rows:
                 title, work = DEMO_ROWS[i-1]
                 members.append(st.register(db,instance,dict(native=f"demo-{prefix}-{i:08d}",
@@ -289,6 +295,12 @@ def demo_book(root):
         for i,j in [(0,1),(1,0),(0,3),(2,4)]:
             st.grant(db,members[i],members[j],True,now)
         resources.seed_demo(db, members, now)
+        posted=resources.agent(db,members[0],dict(action='post',name='搜索模块',
+            purpose='调整搜索排序',minutes=20,request_id='demo-post'),now)
+        resources.agent(db,members[1],dict(action='acquire',resource_id=posted['lease']['resource_id'],
+            purpose='复核搜索结果',request_id='demo-wait'),now)
+        resources.agent(db,members[2],dict(action='post',name='过期示例',
+            purpose='检查接口日志',minutes=1,request_id='demo-late'),now-300)
     return AddressBook(root,demo=True)
 
 

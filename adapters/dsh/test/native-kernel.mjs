@@ -130,7 +130,7 @@ try{
  service('agenthub.server','--root',join(temp,'hub'),'--port',String(hubPort));await until(async()=> (await fetch('http://127.0.0.1:'+hubPort+'/health')).ok,'hub health');
  service('agenthub.gateway','--config',dshFile);service('agenthub.gateway','--config',peerFile);
  for(const port of [dshPort,peerPort])await until(async()=> (await fetch('http://127.0.0.1:'+port+'/health')).ok,'gateway health');
- apply(host,{gatewayFile:dshFile});assert.equal(tools.size,14);
+ apply(host,{gatewayFile:dshFile});assert.equal(tools.size,15);
  const agent=ctx.agents.get(id),run=(name,args)=>tools.get('agenthub_'+name).execute(args,{agent});
  assert.equal((await run('whoami',{})).registered,false);
  await assert.rejects(run('list',{}),{code:'NOT_REGISTERED'});

@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 BASE=Path(__file__).resolve().parents[1]
-VERSION="0.2.0"
+VERSION="0.3.0"
 NOTICES={
  "cpython-license.rst":(
   "https://raw.githubusercontent.com/python/cpython/v3.14.11/Doc/license.rst",
@@ -45,11 +45,12 @@ DEPS={
   "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace")
 }
 APP="""agenthub/__init__.py agenthub/admin.py agenthub/console.py agenthub/core.py
-agenthub/store.py agenthub/gateway.py agenthub/server.py agenthub/resources.py
+agenthub/store.py agenthub/gateway.py agenthub/server.py agenthub/resources.py agenthub/plugins.py
 agenthub/supervisor.py agenthub/winprocess.py agenthub/wintray.py agenthub/installer.py agenthub/hub.ico
 agenthub/web/index.html agenthub/web/ui.css agenthub/web/ui.js
 agenthub/web/resources.css agenthub/web/resources.js
-adapters/common.mjs adapters/mcp-server.mjs adapters/resource-tools.mjs
+adapters/common.mjs adapters/mcp-server.mjs adapters/resource-tools.mjs adapters/plugin.mjs
+adapters/generic/agenthub.json adapters/dsh/agenthub.json adapters/codex/agenthub.json adapters/antigravity/agenthub.json
 adapters/dsh/driver.mjs adapters/dsh/discovery.mjs adapters/dsh/index.js
 adapters/dsh/cordis.patch.yml adapters/dsh/package.json adapters/dsh/README.md
 adapters/codex/mcp.mjs adapters/codex/queue-service.mjs adapters/codex/receiver-core.mjs
@@ -83,16 +84,21 @@ def copy_code(out):
     for f in ('LICENSE','THIRD_PARTY_NOTICES.md'):
         for dest in (out, out/'app', out/'app/adapters/dsh'):
             shutil.copyfile(BASE/f, dest/f)
-    for name in ('Install.cmd','AgentHub.cmd','WINDOWS.md'):
+    for name in ('Install.cmd','AgentHub.cmd','Preview.cmd','WINDOWS.md'):
         shutil.copyfile(BASE/'windows'/name,out/name)
     guide=out/'WINDOWS.md'
     guide.write_text(guide.read_text(encoding='utf8').replace('](../','](app/'),encoding='utf8')
     for name in ('docs/RESOURCES.md','docs/PROTOCOL.md','docs/REGISTRATION.md','docs/resources.png','docs/address-book.png','README.md',
+                 'README.en.md','docs/PLUGINS.md','docs/PLUGIN-SUPERVISOR.md','docs/plugins.png','docs/temporary.png',
+                 'docs/ACCEPTANCE-0.2.md','docs/ACCEPTANCE-0.3.md',
                  'docs/DSH-LIST.md','docs/DSH-DISCOVERY.md','docs/MIGRATION.md','ACCEPTANCE.md','WINDOWS-ACCEPTANCE.md'):
         (out/'app/docs').mkdir(exist_ok=True)
         shutil.copyfile(BASE/name,out/'app'/name)
-    readme=out/'app/README.md'
-    readme.write_text(readme.read_text(encoding='utf8').replace('](windows/WINDOWS.md)','](../WINDOWS.md)'),encoding='utf8')
+    for lang in ('README.md','README.en.md'):
+        readme=out/'app'/lang
+        readme.write_text(readme.read_text(encoding='utf8').replace('](windows/WINDOWS.md)','](../WINDOWS.md)'),encoding='utf8')
+    report=out/'app/docs/ACCEPTANCE-0.2.md'
+    report.write_text(report.read_text(encoding='utf8').replace('](../windows/WINDOWS.md)','](../../WINDOWS.md)'),encoding='utf8')
     for rel,link in [('docs/RESOURCES.md','../tests/test_resources.py'),
                      ('WINDOWS-ACCEPTANCE.md','adapters/codex/native-windows.mjs')]:
         f=out/'app'/rel
@@ -100,7 +106,8 @@ def copy_code(out):
                             f.read_text(encoding='utf8')),encoding='utf8')
     # Include only reviewed, synthetic validation records referenced by the documents.
     (out/'app/evidence').mkdir(exist_ok=True)
-    for name in ('python-final.txt','node-win.txt','dsh-win.txt','native-win.txt','migration-match.json','migration-blocked.json',
+    for name in ('v030.txt','python-final.txt','node-win.txt','dsh-win.txt','native-win.txt','migration-match.json','migration-blocked.json',
+                 'v020-ui.txt','v020-native.txt','v020-desktop.txt','v020-antigravity.txt','v020-python.txt','v020-node.txt','standalone-smoke.txt',
                  'registration-desktop.txt','registration-kernel.txt','registration-native.txt','registration-node.txt',
                  'registration-python.txt','registration-ui.txt','enumeration-python.txt','enumeration-node.txt',
                  'enumeration-native.txt','enumeration-desktop.txt','enumeration-ui.txt','list-before.txt',
