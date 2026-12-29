@@ -1,5 +1,7 @@
 # AgentHub 0.2.0 · 独立运行与资源协作
 
+**简体中文** · [English](https://github.com/lm-CY/AgentHub/blob/main/README.en.md)
+
 AgentHub 让不同 AI 框架里的会话互相发消息、预约资源、交接工作。你可以只接入自己需要的框架和会话。
 
 我们希望有人能接过这一棒，做出我们没想到的东西。AgentHub 自有部分采用 [The Unlicense](LICENSE)。欢迎直接拿去改、接着维护、闭源或商用。无需署名、付费、保留本项目的许可文本或把改动交还给我们。[第三方组件](THIRD_PARTY_NOTICES.md)各自的许可和声明仍然适用。
