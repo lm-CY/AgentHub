@@ -1,0 +1,51 @@
+isolated app-server {"homeVerified":true,"version":"agenthub-codex/0.180.0-alpha.5.1"}
+negative {"outcome":"not_sent","method":"codex_queue","persisted":false,"wake":"not_requested","reason":"exact_thread_unreadable_in_pinned_home"}
+thread/start "01a2bf85-a744-7e23-b5e3-712106550fbf"
+thread/start "01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19"
+thread/start "01a2bf85-a9a9-77d1-9e97-c89a4e91162c"
+thread/start "01a2bf85-aa8d-70f1-b2f3-2920d38578ce"
+thread/start "01a2bf85-ab64-73d2-9a28-b26a6f9c0101"
+PASS actual Codex MCP whoami and denied list left directory empty; explicit registration granted no access
+MCP identities verified from host ["01a2bf85-a744-7e23-b5e3-712106550fbf","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19","01a2bf85-a9a9-77d1-9e97-c89a4e91162c","01a2bf85-aa8d-70f1-b2f3-2920d38578ce","01a2bf85-ab64-73d2-9a28-b26a6f9c0101"]
+event ["turn/started","01a2bf85-b761-78e0-a6a8-dd2ec4a89573",null,"inProgress"]
+event ["turn/completed","01a2bf85-b761-78e0-a6a8-dd2ec4a89573",null,"completed"]
+PASS Codex signed address book selection visible in live MCP, no implicit grants.
+PASS DSH signed address book selection visible in native plugin, no implicit grants.
+PASS 5 opt-in + 1 operator-added identity per host, 12 total. Central now offline.
+event ["thread/queue/changed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,null]
+event ["thread/queue/changed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,null]
+event ["turn/started","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,"inProgress"]
+send {"id":"d_197376004f9bffa9987eb6ff1cb39ed6","sender":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","recipient":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","outcome":"accepted","method":"codex_queue","wake":"not_requested","reason":"cli_success_persistence_unverified","ref":"d_197376004f9bffa9987eb6ff1cb39ed6","from_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","to_uid":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","route":"direct","state":"delivered","reply_to":null,"depth":0,"created":1798509542.977273,"persisted":null}
+event ["turn/completed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,"completed"]
+event ["thread/queue/changed","01a2bf85-a744-7e23-b5e3-712106550fbf",null,null]
+event ["thread/queue/changed","01a2bf85-a744-7e23-b5e3-712106550fbf",null,null]
+event ["turn/started","01a2bf85-a744-7e23-b5e3-712106550fbf",null,"inProgress"]
+event ["turn/completed","01a2bf85-a744-7e23-b5e3-712106550fbf",null,"completed"]
+reply {"id":"d_06427cb3c891582827ea11d15719919f","sender":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","recipient":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","outcome":"accepted","method":"codex_queue","wake":"not_requested","reason":"cli_success_persistence_unverified","ref":"d_06427cb3c891582827ea11d15719919f","from_uid":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","to_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","route":"direct","state":"delivered","reply_to":"d_197376004f9bffa9987eb6ff1cb39ed6","depth":1,"created":1798509544.4373784,"persisted":null}
+verified histories [[{"id":"d_06427cb3c891582827ea11d15719919f","from_uid":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","to_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","reply_to":"d_197376004f9bffa9987eb6ff1cb39ed6","body":"乙→甲 8735219f-ff94-4cfe-8b62-5948e3c10c8c"}],[{"id":"d_197376004f9bffa9987eb6ff1cb39ed6","from_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","to_uid":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","reply_to":null,"body":"甲→乙 c4253d64-ad29-4235-924a-fc683a222a13"}],[],[],[]]
+PASS real DSH + Codex direct with hub down, central mailbox empty
+event ["thread/queue/changed","01a2bf85-a744-7e23-b5e3-712106550fbf",null,null]
+event ["thread/queue/changed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,null]
+DSH recovered original {"observed":"985f0771-2399-49f1-ad4e-9128d2a75a85"}
+offline DSH receipt {"id":"msg:f2cb0c22-92cf-489d-91c5-f2d9ef3efd12","state":"delivered","from_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","to_uid":"ah:1b37175a-29d6-4cc3-a493-4cb45cbd20e3","reply_to":null,"method":"followup","persisted":true,"wake":"followup_requested","reason":null,"attempts":1,"depth":0,"created":1798509546.2896044,"updated":1798509547.23849,"reply_created":false,"reply_received":false}
+isolated app-server {"homeVerified":true,"version":"agenthub-codex/0.180.0-alpha.5.1"}
+PASS native CLI direct, duplicate, unauthorized, one-shot reply and history reload after app-server restart.
+offline Codex receipt {"id":"msg:61ad89e5-bc2f-455b-aff1-bf53a5163944","state":"delivered","from_uid":"ah:1b37175a-29d6-4cc3-a493-4cb45cbd20e3","to_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","reply_to":"msg:f2cb0c22-92cf-489d-91c5-f2d9ef3efd12","method":"codex_queue","persisted":null,"wake":"not_requested","reason":"cli_success_persistence_unverified","attempts":1,"depth":1,"created":1798509547.7902226,"updated":1798509548.3152173,"reply_created":false,"reply_received":false}
+cold pending queues [[{"id":"msg:61ad89e5-bc2f-455b-aff1-bf53a5163944","from_uid":"ah:1b37175a-29d6-4cc3-a493-4cb45cbd20e3","to_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","reply_to":"msg:f2cb0c22-92cf-489d-91c5-f2d9ef3efd12","body":"DSH to offline Codex"}],[]]
+isolated app-server {"homeVerified":true,"version":"agenthub-codex/0.180.0-alpha.5.1"}
+PASS cold queue survives restart, exact A only
+event ["thread/queue/changed","01a2bf85-a744-7e23-b5e3-712106550fbf",null,null]
+event ["turn/started","01a2bf85-a744-7e23-b5e3-712106550fbf",null,"inProgress"]
+event ["turn/completed","01a2bf85-a744-7e23-b5e3-712106550fbf",null,"completed"]
+PASS both offline directions with DSH restart, hub restart, Codex restart and explicit resume {"delivered":2}
+separate receiver {"id":"d_412a9dcaef02e73443aaf1418ab01194","sender":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","recipient":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","outcome":"accepted","method":"codex_queue","wake":"not_requested","reason":"cli_success_persistence_unverified","ref":"d_412a9dcaef02e73443aaf1418ab01194","from_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","to_uid":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","route":"direct","state":"delivered","reply_to":null,"depth":0,"created":1798509549.526827,"persisted":null}
+Separate receiver: visible in owner queue; explicitly starting fixture turn
+event ["thread/queue/changed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,null]
+event ["turn/started","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,"inProgress"]
+PASS separate receiver and busy target; queue observed on owner [[],[{"id":"d_d20cc1424d607784bc5a796fef793412","from_uid":"ah:cb3e0e43-72ab-408d-adf2-e9d67dad4499","to_uid":"ah:128f2c5c-49f9-40d1-b0f6-1c6a21079135","reply_to":null,"body":"queued while busy"}]]
+event ["turn/completed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,"completed"]
+event ["thread/queue/changed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,null]
+event ["turn/started","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,"inProgress"]
+event ["turn/completed","01a2bf85-a8bd-7e63-9da4-c9ec4db6bc19",null,"completed"]
+PASS separate receiver, ordered consumption after previous turn
+Local Responses fixture requests 6

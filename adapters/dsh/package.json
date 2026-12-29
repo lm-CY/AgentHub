@@ -1,0 +1,11 @@
+{
+  "name": "@agenthub-local/dsh",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "AgentHub local mail adapter for top-level DeepSeek Harness sessions",
+  "exports": { ".": "./index.js" },
+  "files": ["index.js", "driver.mjs", "discovery.mjs", "common.mjs", "cordis.patch.yml", "README.md"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}

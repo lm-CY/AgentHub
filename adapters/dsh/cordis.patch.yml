@@ -1,0 +1,4 @@
+- insert:
+    - id: '@agenthub-local/dsh:agenthub'
+      name: '@agenthub-local/dsh'
+      config: {}

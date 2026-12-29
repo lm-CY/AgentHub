@@ -1,0 +1,80 @@
+{
+  "added_authorized_operations_REVIEW_ONLY": [
+    {
+      "operation": "send",
+      "source": "ah:10000000-0000-4000-8000-000000000002",
+      "target": "ah:10000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "blockers": [
+    "directional_privilege_difference",
+    "reply_policy_difference",
+    "manager_or_coordinator_role_difference",
+    "outstanding_messages_require_manual_reconciliation"
+  ],
+  "dry_run": true,
+  "outstanding_RECONCILE_ONLY": [
+    {
+      "mapped_source": "ah:10000000-0000-4000-8000-000000000001",
+      "mapped_target": "ah:10000000-0000-4000-8000-000000000002",
+      "message_ref": "demo-pending-01",
+      "old_source": "legacy-a",
+      "old_target": "legacy-b",
+      "requires_manual_reconcile": true,
+      "state": "pending",
+      "unknown_endpoint": false
+    },
+    {
+      "mapped_source": "ah:10000000-0000-4000-8000-000000000001",
+      "mapped_target": null,
+      "message_ref": "demo-uncertain-02",
+      "old_source": "legacy-a",
+      "old_target": "missing-ref",
+      "requires_manual_reconcile": true,
+      "state": "uncertain",
+      "unknown_endpoint": true
+    }
+  ],
+  "removed_authorized_operations": [
+    {
+      "operation": "reply",
+      "source": "ah:10000000-0000-4000-8000-000000000002",
+      "target": "ah:10000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "reply_differences": {
+    "added": [],
+    "old_policy": "legacy_explicit_or_other",
+    "proposed_policy": "single_use_delivered",
+    "removed": [
+      {
+        "operation": "reply",
+        "source": "ah:10000000-0000-4000-8000-000000000002",
+        "target": "ah:10000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "unmapped": []
+  },
+  "retained_authorized_operations": [
+    {
+      "operation": "send",
+      "source": "ah:10000000-0000-4000-8000-000000000001",
+      "target": "ah:10000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "role_changes_REVIEW_ONLY": [
+    {
+      "added": [],
+      "old_ref": "legacy-a",
+      "removed": [
+        "coordinator"
+      ],
+      "uid": "ah:10000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "status": "blocked",
+  "unmapped_old_authorized_operations": [],
+  "unmapped_old_refs": [],
+  "unmapped_proposed_uids": [],
+  "warning": "Not an import plan or proof of delivery. No live grant, credential or queue change authorized."
+}

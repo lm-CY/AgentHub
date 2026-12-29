@@ -1,0 +1,18 @@
+PASS mock exact uuid bidirectional; identical display/cwd, third thread untouched; malicious text inert; wrong ID and steer rejected; no inherited credentials; wake/persistence unconfirmed.
+PASS MCP stdio initialize/list; no identity from arguments; missing metadata fail closed; register+send+reply use only call metadata identity.
+✔ adapters\codex\test.mjs (586.1994ms)
+✔ idle exact target via followup, flush, peer data envelope and wake request (1.6983ms)
+✔ running target auto and steer use steer while queue uses followup (0.3045ms)
+✔ registered cold native ID resolves at delivery, no alias fallback or title collision (0.2442ms)
+✔ archive unavailable or archived fails closed before resolution, mismatched resolved ID rejected (0.1757ms)
+✔ no withoutInitiator means no native delivery; subagent, unknown status rejected (0.315ms)
+✔ native throw is uncertain and no second attempt; flush false/throw/timeout are not confirmed (16.2772ms)
+✔ model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context (0.5867ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 592.2763

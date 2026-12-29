@@ -1,0 +1,27 @@
+{
+  "added_authorized_operations_REVIEW_ONLY": [],
+  "blockers": [],
+  "dry_run": true,
+  "outstanding_RECONCILE_ONLY": [],
+  "removed_authorized_operations": [],
+  "reply_differences": {
+    "added": [],
+    "old_policy": "single_use_delivered",
+    "proposed_policy": "single_use_delivered",
+    "removed": [],
+    "unmapped": []
+  },
+  "retained_authorized_operations": [
+    {
+      "operation": "send",
+      "source": "ah:10000000-0000-4000-8000-000000000001",
+      "target": "ah:10000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "role_changes_REVIEW_ONLY": [],
+  "status": "inventory_match",
+  "unmapped_old_authorized_operations": [],
+  "unmapped_old_refs": [],
+  "unmapped_proposed_uids": [],
+  "warning": "Not an import plan or proof of delivery. No live grant, credential or queue change authorized."
+}

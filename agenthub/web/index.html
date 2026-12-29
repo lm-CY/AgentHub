@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会话通讯录 · AgentHub</title>
+<link rel="stylesheet" href="/ui.css">
+<script src="/ui.js" defer></script>
+</head>
+<body>
+<header><div class="frame bar">
+ <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#126551"/><path d="M10 23V13l8-4 8 4v10l-8 4-8-4 16-10M10 13l8 4v10" fill="none" stroke="#beefce" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10" cy="23" r="3" fill="#fff"/><circle cx="26" cy="13" r="3" fill="#fff"/></svg>AgentHub</div>
+ <nav aria-label="主导航"><button id="book" aria-current="page">通讯录</button><button id="pairs">通信授权</button></nav>
+ <div class="mode"><span id="demo" hidden>演示数据</span><i></i> 本机管理</div>
+</div></header>
+<main class="frame">
+ <div class="headline">
+  <div><h1 id="title">会话通讯录</h1><p id="lead">只显示已登记的会话。添加会话后，需单独授权才能主动发信。</p></div>
+  <button class="primary" id="add" disabled>添加会话</button>
+ </div>
+ <div class="notice" id="error" role="alert" hidden></div>
+ <section class="panel" aria-label="通讯录内容">
+  <div class="toolbar">
+   <label class="search"><span id="magnifier"></span><input id="query" type="search" placeholder="搜索名称、地址或工作区" aria-label="搜索名称、地址或工作区"></label>
+   <select id="instance" aria-label="按实例筛选"></select>
+   <select id="status" aria-label="按状态筛选"><option value="">正常与已暂停</option><option value="active">已登记</option><option value="archived">已暂停</option><option value="retired">已注销</option></select>
+   <button class="icon" id="reload" aria-label="刷新通讯录" title="刷新通讯录"></button>
+  </div>
+  <div id="list" aria-live="polite"></div>
+  <div class="foot"><span id="total"></span><span id="stamp"></span></div>
+ </section>
+ <div class="bottom"><button id="help" class="quiet">如何让会话自行注册？</button><small>AgentHub 0.1.1</small></div>
+</main>
+<dialog id="dialog" aria-labelledby="caption">
+ <div class="cap"><h2 id="caption"></h2><button class="icon" id="close" aria-label="关闭"></button></div>
+ <div id="form"></div>
+ <div id="problem" class="notice" role="alert" hidden></div>
+ <div id="actions"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

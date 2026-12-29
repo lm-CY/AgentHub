@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "old": {
+    "reply_policy": "single_use_delivered",
+    "sessions": [
+      {"ref": "legacy-a", "kind": "dsh", "instance": "fabricated-host-a", "native_id": "dsh-demo-1", "roles": []},
+      {"ref": "legacy-b", "kind": "codex", "instance": "fabricated-host-b", "native_id": "codex-demo-1", "roles": []}
+    ],
+    "grants": [{"source": "legacy-a", "target": "legacy-b", "operations": ["send"]}]
+  },
+  "proposed": {
+    "reply_policy": "single_use_delivered",
+    "sessions": [
+      {"ref": "ah:10000000-0000-4000-8000-000000000001", "kind": "dsh", "instance": "fabricated-host-a", "native_id": "dsh-demo-1", "roles": []},
+      {"ref": "ah:10000000-0000-4000-8000-000000000002", "kind": "codex", "instance": "fabricated-host-b", "native_id": "codex-demo-1", "roles": []}
+    ],
+    "grants": [{"source": "ah:10000000-0000-4000-8000-000000000001", "target": "ah:10000000-0000-4000-8000-000000000002", "operations": ["send"]}]
+  },
+  "mapping": [
+    {"old_ref": "legacy-a", "uid": "ah:10000000-0000-4000-8000-000000000001"},
+    {"old_ref": "legacy-b", "uid": "ah:10000000-0000-4000-8000-000000000002"}
+  ],
+  "outstanding": []
+}

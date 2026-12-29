@@ -1,0 +1,3 @@
+Native DSH kernel: idle, running steer, running queue, JSONL flush, cold resume and real WorkspaceRegistry archive/deny/unarchive passed.
+Actual DSH plugin apply + native defineTool registrations + real hub/gateways: send and exact native reply passed.
+Deterministic in-process model stub calls: 6 (no paid requests)

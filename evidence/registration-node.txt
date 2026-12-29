@@ -1,0 +1,26 @@
+PASS mock exact uuid bidirectional; identical display/cwd, third thread untouched; malicious text inert; wrong ID and steer rejected; no inherited credentials; wake/persistence unconfirmed.
+PASS no registration on startup, whoami, list, send, reply or status; unregistered requests fail with an explicit opt-in prompt.
+PASS MCP metadata-only identity, explicit per-thread names, duplicate labels, rename isolation and live operator changes.
+✔ adapters\codex\test.mjs (1011.4408ms)
+✔ discovery runs only on an authenticated, explicit empty-object request (75.7195ms)
+✔ unsupported, failing or ambiguous discovery returns no partial results or exception data (27.23ms)
+✔ discovery enforces count, UTF-8 cell bounds and serialized JSON size without partial Unicode (22.3353ms)
+✔ DSH list uses metadata, skips archive and children, and never activates a session (1.3487ms)
+✔ DSH embedded host can list only known live top-level sessions (0.5486ms)
+✔ Codex discovery requests one filtered metadata page, no history or preview leaks (1.8638ms)
+✔ idle exact target via followup, flush, peer data envelope and wake request (3.1872ms)
+✔ running target auto and steer use steer while queue uses followup (0.6359ms)
+✔ registered cold native ID resolves at delivery, no alias fallback or title collision (0.4786ms)
+✔ archive unavailable or archived fails closed before resolution, mismatched resolved ID rejected (0.3646ms)
+✔ no withoutInitiator means no native delivery; subagent, unknown status rejected (0.2815ms)
+✔ native throw is uncertain and no second attempt; flush false/throw/timeout are not confirmed (15.7472ms)
+✔ model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context (1.6975ms)
+✔ DSH opt-in registration accepts name or legacy display and never silently enrolls a session (2.1386ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1024.2326
