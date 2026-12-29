@@ -1,0 +1,6 @@
+PASS disposed DSH session: attributed title restored from cache, no activation, archive excluded
+TEST ERROR {"message":"tool \"agenthub_list\" returned invalid output: \"value\" must be an object","info":{"name":"ToolOutputError desktop-registration.cjs:116:31) task_queues:104:5) desktop-registration.cjs:121:23)
+Desktop test failed
+
+1 !== 0
+

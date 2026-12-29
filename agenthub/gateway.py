@@ -30,6 +30,7 @@ RATE_LIMIT = 30
 RATE_WINDOW = 60
 MAX_CHAIN = 8
 CROSS_WORKERS = 3
+DISCOVERY_DRIVER_TIMEOUT = 13
 
 
 class RPCError(Exception):
@@ -41,6 +42,10 @@ class RPCError(Exception):
 class TransportError(RPCError):
     def __init__(self, message='RPC endpoint unavailable'):
         super().__init__('HUB_UNAVAILABLE', message, 503)
+
+
+class TransportTimeout(TransportError):
+    """The connection opened but the response exceeded the read deadline."""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -73,13 +78,16 @@ def http_json(url, token, data=None, timeout=2):
     req = Request(url, data=payload, headers={'Authorization': 'Bearer ' + token,
                                              'Content-Type': 'application/json'})
     try:
-        with opener.open(req, timeout=timeout) as response:
+        try:
+            response = opener.open(req, timeout=timeout)
+        except HTTPError as exc:
+            response = exc
+        with response:
             status = response.status
             raw = response.read(MAX_REQUEST + 1)
-    except HTTPError as exc:
-        status = exc.code
-        raw = exc.read(MAX_REQUEST + 1)
-    except (URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+    except TimeoutError as exc:
+        raise TransportTimeout() from exc
+    except (URLError, OSError, http.client.HTTPException) as exc:
         raise TransportError() from exc
     try:
         if len(raw) > MAX_REQUEST:
@@ -125,6 +133,21 @@ def discovery_token(instance_token: str) -> str:
     """Scope the operator's discovery request to this endpoint and instance."""
     return hmac.new(validate_token(instance_token).encode('ascii'),
                     b'agenthub/v1/operator/discover', hashlib.sha256).hexdigest()
+
+
+def request_discovery(client, url, token, *, fresh, timeout):
+    """Only preview requests may opt into a driver's short-lived cache."""
+    if type(fresh) is not bool:
+        raise RPCError('INVALID_REQUEST','Invalid discovery mode')
+    if not fresh:
+        try:
+            return client(url,token,{'fresh':False},timeout=timeout)
+        except RPCError as exc:
+            # A v0.1.1 gateway/driver rejects the new field before enumerating.
+            # Only downgrade to its stricter real-time mode on that exact error.
+            if exc.status != 400 or exc.code not in ('INVALID','INVALID_REQUEST'):
+                raise
+    return client(url,token,{},timeout=timeout)
 
 
 def validate_candidates(data):
@@ -334,17 +357,29 @@ class Gateway:
             return None
         return d
 
-    def discover(self):
+    def discover(self, *, fresh=True):
         """Operator-only, on demand. Do not touch the hub, policy cache or ledger."""
+        if type(fresh) is not bool:
+            raise RPCError('INVALID_REQUEST','Invalid discovery mode')
         with self.lock:
             driver = self.driver
         if not driver:
             raise RPCError('DRIVER_UNAVAILABLE','接入端尚未连接，可在会话内主动注册。',503)
         try:
             # No gateway lock while the host enumerates its own conversations.
-            data = self.driver_client(f'http://127.0.0.1:{driver[0]}/discover',driver[1],{},timeout=7)
-        except (RPCError, OSError, http.client.HTTPException):
+            data = request_discovery(self.driver_client, f'http://127.0.0.1:{driver[0]}/discover',
+                                     driver[1],fresh=fresh,timeout=DISCOVERY_DRIVER_TIMEOUT)
+        except (RPCError, OSError, http.client.HTTPException) as exc:
             # Never forward arbitrary error text from a host, which could include secrets.
+            with self.lock:
+                if driver != self.driver or self.stop.is_set():
+                    raise RPCError('DRIVER_CHANGED','接入端已切换，请重新查询。',409) from None
+            if isinstance(exc,(TimeoutError,TransportTimeout)) or getattr(exc,'code',None)=='DISCOVERY_TIMEOUT':
+                raise RPCError('DISCOVERY_TIMEOUT','读取候选会话超时，请稍后重试。',504) from None
+            if isinstance(exc,(TransportError,OSError,http.client.HTTPException)):
+                raise RPCError('DRIVER_UNAVAILABLE','无法连接接入端，请检查接收器。',503) from None
+            if exc.code == 'DISCOVERY_UNSUPPORTED':
+                raise RPCError('DISCOVERY_UNSUPPORTED','接入端不支持列出会话，请在会话内注册。',501) from None
             raise RPCError('DISCOVERY_UNAVAILABLE','无法读取候选会话。请检查接入端，或在会话内注册。',503) from None
         with self.lock:
             if driver != self.driver or self.stop.is_set():
@@ -444,6 +479,7 @@ class Gateway:
 
     def rpc(self, op, native, args):
         fields={'attach_driver':{'port','token'},'register':{'display','workspace'},'whoami':set(),'list':{'query'},'send':{'to','body','request_id','mode'},'reply':{'ref','body','request_id','mode'},'status':{'ref'}}
+        fields['resource']={'action','resource_id','lease_id','mode','queue','wake','purpose','note','notification_id','request_id'}
         if not isinstance(op,str) or op not in fields:
             raise RPCError('BAD_OP','Unknown gateway operation',404)
         if not isinstance(args, dict) or set(args)-fields[op]:
@@ -458,6 +494,10 @@ class Gateway:
                 self.driver = (port,token)
                 return {'attached':True}
             native = require_text(native,'native ID',256)
+            if op == 'resource':
+                # Even local peers must use the sole live allocator. Never
+                # synthesize an admission from an offline policy snapshot.
+                return self._hub('resource',{'native':native,'data':args})
             if op == 'register':
                 display = require_text(args.get('display'),'display',512).strip()
                 try:
@@ -644,12 +684,12 @@ def serve(gateway):
                     if not 0 < n <= (256 if operator else MAX_REQUEST):
                         raise ValueError('length')
                     data=json.loads(self.rfile.read(n))
-                    allowed = set() if operator else {'op','native','args'}
+                    allowed = {'fresh'} if operator else {'op','native','args'}
                     if not isinstance(data,dict) or set(data)-allowed:
                         raise ValueError('fields')
                 except (ValueError,UnicodeError,RecursionError):
                     raise RPCError('invalid_request','Invalid RPC payload')
-                result=gateway.discover() if operator else gateway.rpc(data.get('op'),data.get('native'),data.get('args'))
+                result=gateway.discover(fresh=data.get('fresh',True)) if operator else gateway.rpc(data.get('op'),data.get('native'),data.get('args'))
                 self.respond(200,{'ok':True,'result':result})
             except RPCError as exc:
                 self.respond(exc.status,{'ok':False,'error':exc.code,'message':exc.message})

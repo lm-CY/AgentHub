@@ -2,10 +2,12 @@
 import sqlite3
 import time
 import re
+from . import resources
 from .store import (Fault, need, meta, num, scalar, event, register, active_pair,
     public, sweep, token, ident, digest, dump, transaction, textfield, PROTOCOL)
 
 FIELDS={
+ 'resource':{'epoch','native','data'},
  'join':{'protocol','capabilities'},'ping':{'epoch'},'register':{'epoch','native','display','workspace'},
  'snapshot':{'epoch'},'send':{'epoch','native','to','body','request_id','mode','ref'},
  'claim':{'epoch'},'begin':{'epoch','id','lease'},'status':{'epoch','native','ref'},
@@ -88,11 +90,14 @@ def send(db,i,a,now):
 def claim(db,i,epoch,now):
     db.execute('UPDATE instances SET driver=? WHERE id=?',(now,i))
     if num(db,'paused'): return {'job':None}
+    notice=resources.claim_notice(db,i,epoch,now)
+    if notice is not None: return {'job':notice}
     row=db.execute("""SELECT m.*,t.native AS dest_native FROM messages m
       JOIN sessions t ON t.uid=m.target JOIN sessions s ON s.uid=m.source
       WHERE t.instance=? AND t.state='active' AND s.state='active'
        AND m.state IN ('accepted','waiting_peer','retry_scheduled') AND m.retry_at<=?
        AND EXISTS(SELECT 1 FROM grants WHERE source=m.root_src AND target=m.root_dst)
+       AND NOT EXISTS(SELECT 1 FROM resource_notices n WHERE n.target=m.target AND n.delivery='delivering')
        AND NOT EXISTS(SELECT 1 FROM messages p WHERE p.target=m.target AND p.seq<m.seq
         AND p.state IN ('accepted','waiting_peer','retry_scheduled','delivering','uncertain'))
       ORDER BY m.seq LIMIT 1""",(i,now)).fetchone()
@@ -136,8 +141,8 @@ def acknowledge(db,i,a,now):
 def dispatch(db,credential,op,a,clock=time.time):
     parse(op,a)
     need(type(credential) is str and len(credential)<=200,'UNAUTHORIZED',status=401)
-    now=clock()
     with transaction(db):
+        now=clock()
         inst=db.execute('SELECT * FROM instances WHERE credential=?',(digest(credential),)).fetchone()
         need(inst,'UNAUTHORIZED','Unknown instance credential',401)
         i=inst['id']
@@ -148,6 +153,7 @@ def dispatch(db,credential,op,a,clock=time.time):
             need(type(caps) is list and len(caps)<=32 and all(type(c) is str and re.fullmatch('[a-z0-9_-]{1,60}',c) for c in caps),'INVALID')
             ep=token()
             db.execute('UPDATE instances SET epoch=?,caps=?,seen=?,driver=0 WHERE id=?',(ep,dump(caps),now,i))
+            resources.new_epoch(db,i)
             db.execute("""UPDATE messages SET state=CASE WHEN started=1 THEN 'uncertain' ELSE 'waiting_peer' END,
                reason=CASE WHEN started=1 THEN 'session_changed_after_begin' ELSE 'session_changed_before_begin' END,
                lease=NULL,lease_until=NULL,updated=? WHERE state='delivering'
@@ -158,6 +164,8 @@ def dispatch(db,credential,op,a,clock=time.time):
         if op=='ping': return {'protocol':PROTOCOL,'policy_version':num(db,'version')}
         if op=='register': return register(db,i,a,now)
         if op=='snapshot': return snapshot(db,i)
+        if op=='resource':
+            return resources.agent(db,my_session(db,i,a,True)['uid'],a.get('data'),now)
         if op=='send': return send(db,i,a,now)
         if op=='status':
             s=my_session(db,i,a)
@@ -167,6 +175,8 @@ def dispatch(db,credential,op,a,clock=time.time):
             ans['reply_received']=bool(scalar(db,"SELECT 1 FROM messages WHERE reply_to=? AND state='delivered'",(r['id'],)))
             return ans
         if op=='claim': return claim(db,i,a['epoch'],now)
+        if op in ('begin','ack') and isinstance(a.get('id'),str) and a['id'].startswith('rn:'):
+            return resources.notice_dispatch(db,i,op,a,now)
         if op=='begin':
             r=job_for(db,i,a,now)
             need(not r['started'],'ALREADY_BEGUN',status=409)

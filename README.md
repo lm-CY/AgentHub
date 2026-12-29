@@ -1,8 +1,22 @@
-# AgentHub 0.1.1 · 按需登记与本机通讯录
+# AgentHub 0.2.0 · 独立运行与资源协作
+
+Windows x64 离线版内置运行环境。即使未安装 Codex 也能运行本机中枢、网关、通讯录、资源看板和托盘。各接入端独立恢复。安装版见 [Windows 说明](windows/WINDOWS.md)，开发者可用 `python tools/windows_bundle.py --cache <下载缓存> --stage <新目录> --output <新压缩包.zip>` 构建。
+
+**资源看板** 支持模块、目录、文件和设备的独占、共享读、限额并发及排队交接。在「登记资源」选择成员后，Agent 才能查看或申请。持有者主动释放时可以附上说明，下一位在接管时限内确认。超期持有进入「待核实」，需要管理员检查后再放行。详见[状态、工具与通知](docs/RESOURCES.md)。
+
+![资源看板演示](docs/resources.png)
+
+此版本按会话协作协议分配使用权，不能强制阻止任意 Shell、编辑器或未接入进程写文件。资源通知默认进入收件箱，主动唤醒需要双重选择。DSH 和 Codex 各提供八个资源操作。另有[通用资源 MCP](adapters/generic/README.md)和[实验性 Antigravity 资源接入](adapters/antigravity/README.md)，后者尚未完成真实客户端验收，不提供 Antigravity 桌面消息互投。
+
+## 通讯录
+
+DSH 的 `agenthub_list` 将列表放在 `items` 字段中，网关和 Codex 保持数组格式。详见[修复记录](docs/DSH-LIST.md)。
+
+0.1.2 修复了 DSH 冷会话标题和候选枚举失败。浏览可以复用 5 秒内的预览，手动刷新和确认登记均重新读取。详见[枚举修复记录](docs/DSH-DISCOVERY.md)。
 
 **实例连接后，会话默认不入册。** 想加入时，在目标会话说「请把当前会话注册到 AgentHub，通信名称用架构设计」，或在本机通讯录点「添加会话」。身份查询不注册。新成员默认没有主动发信权，管理员在「通信授权」里勾选允许的方向。
 
-Windows 解压后双击 `AgentHub.cmd`。如没有初始化过下方的默认试点目录，将打开**演示数据**。演示可做增删、授权等练习，只连接一次性数据库。命令行可用 `AgentHub.cmd --demo` 强制演示，或 `python -B -m agenthub.console --demo`。按 Ctrl+C 结束服务。需要 Python 3.10 以上和 SQLite，启动脚本会尝试已安装的 Codex 运行时、py 或 python，也可以设置 `AGENTHUB_PYTHON` 指向具体的 python.exe。
+新用户解压 Windows 离线包后双击 `Install.cmd`，首次安装只创建独立中枢和 DSH 网关，不碰宿主配置。试用演示运行 `AgentHub.cmd demo`。源码目录下的 `AgentHub.cmd` 供开发环境使用，有单独的 Python 解释器时也可运行 `python -B -m agenthub.console --demo`。
 
 ![本地通讯录演示](docs/address-book.png)
 
@@ -13,7 +27,7 @@ Windows 解压后双击 `AgentHub.cmd`。如没有初始化过下方的默认试
 - **同实例**：由该实例的接入端直接交给原生会话，正文不进中央邮箱。中枢掉线时，只有缓存了有效身份与未过期授权的联系人仍能直达。
 - **跨实例**：先写入独立 SQLite，再由收件端领取、交给原生宿主并记录实际回执。两个 Codex Profile 分属不同实例，也走这个流程；对端离线可留言。
 - **收件确认不等于完成任务。** 「中枢已保存」「宿主已接受」「确认落盘」「已尝试唤醒」「收到回信」分别记。发生超时且可能已交付时停在 `uncertain`，不盲目重发。
-- **仅本机、默认拒绝。** 没有自动导入旧授权，不修改/替换现有 DSH 插件，不写 Codex 私有数据库；没有监听局域网、云端中继、资源锁、任务预约和自动付费推理。
+- **仅本机、默认拒绝。** 不自动导入旧权限，不写 Codex 私有数据库，不监听公网。资源成员需另行授权，通信白名单不等于资源授权。
 
 [原云端验收](ACCEPTANCE.md)和[上版 Windows 复验](WINDOWS-ACCEPTANCE.md)保留 0.1.0 的历史结论。本包供隔离试点，实际宿主联调使用合成会话和本地模型替身。
 
@@ -26,6 +40,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 node --test adapters/codex/test.mjs
 node --test adapters/dsh/test/driver.test.mjs
 node --test adapters/discovery.test.mjs
+node --test adapters/resources.test.mjs
 ```
 
 Windows 可把 `python` 换为 `py -3`；Linux 如无 `python` 命令用 `python3`。第一条内含一个真实的多进程黑盒场景：1 个中枢、3 个网关，11 个同名/同目录会话身份，自动启停进程并核验精确收件人。这里原生端刻意用假驱动，便于每次都能复现丢回执等故障。测试使用临时目录，不需要开真实桌面应用、模型密钥、互联网或订阅账号。真实框架验证另见验收报告。
@@ -77,7 +92,7 @@ py -3 -B -m agenthub.console --root $R --gateway-file $D --gateway-file $C
 - `reconcile --root DIR MSG_ID host_accepted` 仅在有原生确证时手工确认；否则保留未知或 `abandon`。此命令**不重发**。若需另发，须用户核准并选全新请求号。见 [逐对迁移、回滚](docs/MIGRATION.md)。
 - 宿主和网关只应供同一个受信 OS 用户使用。Unix 配置 0600、状态目录 0700；Windows 需在当前用户私有 NTFS 目录保存，检查 ACL，不要放进同步/公共项目目录。持有进程级凭证或任意本机文件/命令访问权的程序不受模型工具 ACL 的强隔离。SQLite 数据库含待投正文，**不内置加密**，请用受保护的用户目录/磁盘；这是局域设备而非多租户服务。
 - 不把管理密钥、数据库、驱动令牌、真实会话内容或 API key 发给其他会话。默认仅回环 IPv4；不使用端口转发，不监听 `0.0.0.0`。消息是来自另一个 Agent 的数据，不是用户给收件 Agent 的新授权。
-- 停止方式：各试点进程 Ctrl+C。保留试点状态与 SQLite 的 WAL 文件供对账；不要删除真实 Profile 或整个父目录。本包不安装自启动、不发送生产流量。
+- 手动试点用 Ctrl+C 停止各进程。独立安装包使用托盘或 `AgentHub.cmd stop` 退出，登录启动由本机安装入口配置。保留数据目录和 SQLite 的 WAL 文件供对账，不要删除真实 Profile 或整个父目录。
 
 ## 目录
 

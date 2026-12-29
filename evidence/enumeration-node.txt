@@ -1,0 +1,31 @@
+PASS mock exact uuid bidirectional; identical display/cwd, third thread untouched; malicious text inert; wrong ID and steer rejected; no inherited credentials; wake/persistence unconfirmed.
+PASS no registration on startup, whoami, list, send, reply or status; unregistered requests fail with an explicit opt-in prompt.
+PASS MCP metadata-only identity, explicit per-thread names, duplicate labels, rename isolation and live operator changes.
+✔ adapters\codex\test.mjs (678.9059ms)
+✔ discovery runs only on an authenticated, explicit empty-object request (51.1313ms)
+✔ unsupported, failing or ambiguous discovery returns no partial results or exception data (17.3974ms)
+✔ discovery enforces count, UTF-8 cell bounds and serialized JSON size without partial Unicode (12.8593ms)
+✔ DSH list uses metadata, skips archive and children, and never activates a session (0.9913ms)
+✔ DSH embedded host can list only known live top-level sessions (0.338ms)
+✔ explicit preview only; timeout gets its own sanitized HTTP reply (5.9389ms)
+✔ header-first discovery decodes only permitted cold top-level rows, never fallback bodies (0.7784ms)
+✔ preview cache rechecks policy and archive, registration reads live, no stale after errors (0.5114ms)
+✔ no bypass when host authority is missing, refused or broken (0.2916ms)
+✔ driver deadline aborts a hung listing and subsequent calls recover (30.4148ms)
+✔ Codex discovery requests one filtered metadata page, no history or preview leaks (1.277ms)
+✔ idle exact target via followup, flush, peer data envelope and wake request (2.6933ms)
+✔ running target auto and steer use steer while queue uses followup (0.4146ms)
+✔ registered cold native ID resolves at delivery, no alias fallback or title collision (0.2793ms)
+✔ archive unavailable or archived fails closed before resolution, mismatched resolved ID rejected (0.1862ms)
+✔ no withoutInitiator means no native delivery; subagent, unknown status rejected (0.1963ms)
+✔ native throw is uncertain and no second attempt; flush false/throw/timeout are not confirmed (16.3299ms)
+✔ model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context (0.9026ms)
+✔ DSH opt-in registration accepts name or legacy display and never silently enrolls a session (1.3625ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 687.1095

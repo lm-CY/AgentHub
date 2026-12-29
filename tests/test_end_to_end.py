@@ -22,6 +22,23 @@ from e2e_helpers import FakeDriver, Service, command, eventually, get_ports, htt
 from agenthub.gateway import discovery_token
 
 
+class StorageHealth(unittest.TestCase):
+    def test_health_rejects_service_without_readable_database(self):
+        from agenthub import server
+        with tempfile.TemporaryDirectory() as root, server.Server(('127.0.0.1',0),server.Handler) as httpd:
+            httpd.root = root
+            thread=threading.Thread(target=httpd.serve_forever,daemon=True)
+            thread.start()
+            try:
+                self.assertEqual(http(httpd.server_port,'/health',''),
+                                 {'ok':False,'error':'DATABASE_BUSY_OR_UNAVAILABLE'})
+                command('init','--root',root)
+                self.assertTrue(http(httpd.server_port,'/health','')['ok'])
+            finally:
+                httpd.shutdown()
+                thread.join(2)
+
+
 class AgentHubHTTP(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='agenthub-e2e-')
@@ -312,13 +329,23 @@ class OperatorDiscoveryHTTP(unittest.TestCase):
             result = {'sessions':[{'native':'one','display':'同名','workspace':'test'},
                                   {'native':'two','display':'同名','workspace':'test'}],'truncated':True}
             class Driver(BaseHTTPRequestHandler):
+                failure = None
                 def log_message(self,*args): pass
                 def do_GET(self):
                     self.reply({'ready':True})
                 def do_POST(self):
                     if self.path!='/discover' or self.headers.get('Authorization')!='Bearer '+driver_key:
                         self.send_error(401);return
-                    calls.append(json.loads(self.rfile.read(int(self.headers.get('Content-Length')))))
+                    body=json.loads(self.rfile.read(int(self.headers.get('Content-Length'))))
+                    calls.append(body)
+                    if self.failure is not None:
+                        status,code=self.failure
+                        payload=json.dumps({'ok':False,'error':code,'message':'secret host context'}).encode()
+                        self.send_response(status)
+                        self.send_header('Content-Length',str(len(payload)))
+                        self.end_headers()
+                        self.wfile.write(payload)
+                        return
                     self.reply(result)
                 def reply(self,data):
                     payload=json.dumps({'ok':True,'result':data}).encode('utf-8')
@@ -342,6 +369,8 @@ class OperatorDiscoveryHTTP(unittest.TestCase):
                         self.assertEqual(http(port,path,key,{})['error'],'UNAUTHORIZED')
                     self.assertEqual(http(port,'/rpc',operator,{})['error'],'UNAUTHORIZED')
                     self.assertEqual(http(port,path,operator,{'native':'one'})['error'],'INVALID_REQUEST')
+                    for option in (1,None,'false'):
+                        self.assertEqual(http(port,path,operator,{'fresh':option})['error'],'INVALID_REQUEST')
                     for extra in ({'Origin':'null'},{'Host':'not-local.invalid'}):
                         with closing(http_client.HTTPConnection('127.0.0.1',port,timeout=3)) as conn:
                             conn.request('POST',path,b'{}',{'Authorization':'Bearer '+operator,
@@ -349,7 +378,21 @@ class OperatorDiscoveryHTTP(unittest.TestCase):
                             self.assertEqual(conn.getresponse().status,403)
                     self.assertEqual(calls,[])
                     self.assertEqual(http(port,path,operator,{}),{'ok':True,'result':result})
-                    self.assertEqual(calls,[{}])
+                    self.assertEqual(http(port,path,operator,{'fresh':False}),{'ok':True,'result':result})
+                    self.assertEqual(http(port,path,operator,{'fresh':True}),{'ok':True,'result':result})
+                    self.assertEqual(calls,[{},{'fresh':False},{}])
+                    Driver.failure=(504,'DISCOVERY_TIMEOUT')
+                    with closing(http_client.HTTPConnection('127.0.0.1',port,timeout=3)) as conn:
+                        conn.request('POST',path,b'{}',{'Authorization':'Bearer '+operator,
+                                                       'Content-Type':'application/json'})
+                        error=conn.getresponse()
+                        self.assertEqual(error.status,504)
+                        data=json.load(error)
+                        self.assertEqual(data['error'],'DISCOVERY_TIMEOUT')
+                        self.assertNotIn('secret',data['message'])
+                    Driver.failure=None
+                    self.assertEqual(http(port,path,operator,{}),{'ok':True,'result':result})
+                    self.assertEqual(calls[-2:],[{},{}])
                     with closing(sqlite3.connect(base/'state'/'gateway.sqlite')) as conn:
                         for table in ('policy','outbound_keys','direct'):
                             self.assertEqual(conn.execute('SELECT count(*) FROM '+table).fetchone()[0],0)

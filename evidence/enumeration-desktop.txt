@@ -1,0 +1,4 @@
+PASS disposed DSH session: attributed title restored from cache, no activation, archive excluded
+PASS Desktop 0.3.0-rc.4 real workspace: three unregistered sessions, one explicit registration, no grants
+PASS Desktop sessionController.list: manual registration, same names, no prompt in candidate, no wake or automatic grant
+PASS Desktop explicit grant, direct delivery to B only, test workspace removed

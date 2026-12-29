@@ -15,6 +15,16 @@ adapters/codex/receiver-core.mjs
 adapters/codex/receiver.mjs
 adapters/codex/test.mjs
 adapters/common.mjs
+adapters/mcp-server.mjs
+adapters/resource-tools.mjs
+adapters/resources.test.mjs
+adapters/antigravity/hook.mjs
+adapters/antigravity/tickets.mjs
+adapters/antigravity/mcp.mjs
+adapters/antigravity/isolated-test.mjs
+adapters/antigravity/README.md
+adapters/generic/mcp.mjs
+adapters/generic/README.md
 adapters/discovery.test.mjs
 adapters/dsh/README.md
 adapters/dsh/cordis.patch.yml
@@ -30,15 +40,28 @@ agenthub/admin.py
 agenthub/console.py
 agenthub/core.py
 agenthub/gateway.py
+agenthub/hub.ico
+agenthub/installer.py
+agenthub/supervisor.py
+agenthub/winprocess.py
+agenthub/wintray.py
+agenthub/resources.py
 agenthub/server.py
 agenthub/store.py
 agenthub/web/index.html
 agenthub/web/ui.css
 agenthub/web/ui.js
+agenthub/web/resources.js
+agenthub/web/resources.css
 docs/MIGRATION.md
 docs/PROTOCOL.md
 docs/REGISTRATION.md
+docs/DSH-DISCOVERY.md
+docs/DSH-LIST.md
 docs/address-book.png
+docs/resources.png
+docs/RESOURCES.md
+docs/ACCEPTANCE-0.2.md
 evidence/python-final.txt
 evidence/node-win.txt
 evidence/dsh-win.txt
@@ -51,6 +74,23 @@ evidence/registration-native.txt
 evidence/registration-node.txt
 evidence/registration-python.txt
 evidence/registration-ui.txt
+evidence/enumeration-python.txt
+evidence/enumeration-node.txt
+evidence/enumeration-desktop.txt
+evidence/enumeration-native.txt
+evidence/enumeration-ui.txt
+evidence/list-before.txt
+evidence/list-desktop.txt
+evidence/list-kernel.txt
+evidence/list-native.txt
+evidence/list-node.txt
+evidence/standalone-smoke.txt
+evidence/v020-antigravity.txt
+evidence/v020-desktop.txt
+evidence/v020-native.txt
+evidence/v020-node.txt
+evidence/v020-python.txt
+evidence/v020-ui.txt
 examples/migration-blocked.json
 examples/migration-match.json
 tests/e2e_helpers.py
@@ -60,16 +100,23 @@ tests/test_core.py
 tests/test_end_to_end.py
 tests/test_gateway.py
 tests/test_migration.py
+tests/test_resources.py
+tests/standalone_smoke.py
+windows/AgentHub.cmd
+windows/Install.cmd
+windows/WINDOWS.md
+windows/receive.mjs
+tools/windows_bundle.py
 tools/migration.py
 tools/package.py""".splitlines()
 BASE=Path(__file__).resolve().parent.parent
-PREFIX='AgentHub-v0.1.1/'
+PREFIX='AgentHub-v0.2.0/'
 def sha(data):return hashlib.sha256(data).hexdigest()
 def build_dsh(output,data):
     manifest = json.loads(data['adapters/dsh/package.json'])
     paths = ['package.json', *manifest['files']]
-    assert manifest['version']=='0.1.1' and len(set(paths))==len(paths)
-    files = {'package/'+p:data['adapters/common.mjs' if p=='common.mjs' else 'adapters/dsh/'+p] for p in paths}
+    assert manifest['version']=='0.2.0' and len(set(paths))==len(paths)
+    files = {'package/'+p:data['adapters/'+p if p in ('common.mjs','resource-tools.mjs') else 'adapters/dsh/'+p] for p in paths}
     with output.open('xb') as dest, gzip.GzipFile(fileobj=dest,mode='wb',filename='',mtime=0) as gz:
         with tarfile.open(fileobj=gz,mode='w') as t:
             for name,value in files.items():

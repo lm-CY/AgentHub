@@ -1,0 +1,41 @@
+PASS mock exact uuid bidirectional; identical display/cwd, third thread untouched; malicious text inert; wrong ID and steer rejected; no inherited credentials; wake/persistence unconfirmed.
+PASS no registration on startup, whoami, list, send, reply or status; unregistered requests fail with an explicit opt-in prompt.
+PASS MCP resource operations bind to the calling thread; administrative and caller override fields rejected.
+PASS MCP metadata-only identity, explicit per-thread names, duplicate labels, rename isolation and live operator changes.
+✔ adapters\codex\test.mjs (944.1294ms)
+✔ discovery runs only on an authenticated, explicit empty-object request (97.1217ms)
+✔ unsupported, failing or ambiguous discovery returns no partial results or exception data (34.1343ms)
+✔ discovery enforces count, UTF-8 cell bounds and serialized JSON size without partial Unicode (19.5704ms)
+✔ DSH list uses metadata, skips archive and children, and never activates a session (1.4223ms)
+✔ DSH embedded host can list only known live top-level sessions (0.4383ms)
+✔ explicit preview only; timeout gets its own sanitized HTTP reply (10.0399ms)
+✔ header-first discovery decodes only permitted cold top-level rows, never fallback bodies (0.8351ms)
+✔ preview cache rechecks policy and archive, registration reads live, no stale after errors (0.8751ms)
+✔ no bypass when host authority is missing, refused or broken (0.4418ms)
+✔ driver deadline aborts a hung listing and subsequent calls recover (31.1063ms)
+✔ Codex discovery requests one filtered metadata page, no history or preview leaks (3.4871ms)
+✔ idle exact target via followup, flush, peer data envelope and wake request (4.2093ms)
+✔ running target auto and steer use steer while queue uses followup (0.7911ms)
+✔ registered cold native ID resolves at delivery, no alias fallback or title collision (0.5423ms)
+✔ archive unavailable or archived fails closed before resolution, mismatched resolved ID rejected (0.4494ms)
+✔ no withoutInitiator means no native delivery; subagent, unknown status rejected (0.321ms)
+✔ native throw is uncertain and no second attempt; flush false/throw/timeout are not confirmed (17.3923ms)
+✔ model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context (1.9919ms)
+✔ DSH list wraps only arrays in items and preserves an empty result and errors (0.8004ms)
+✔ DSH opt-in registration accepts name or legacy display and never silently enrolls a session (2.3747ms)
+✔ DSH exposes only cooperative resource actions bound to trusted session identity (8.8555ms)
+✔ resource schemas reject bad mode, nonboolean flags, spoofed actions and byte overflows (0.6152ms)
+✔ late gateway starts and reconnects on a single callback port; close prevents future attachment (1233.4146ms)
+✔ an unsupported CLI is rejected before creating an authenticated listener or token (55.25ms)
+✔ unexpected queue child exit marks receiver unavailable and permits token cleanup (7.1328ms)
+✔ generic MCP requires host conversation metadata and offers resource-only participation without Codex (292.9497ms)
+✔ Antigravity synthetic hook: exact tool, root conversation and argument binding with single use and expiry (62.5998ms)
+✔ Antigravity synthetic PreToolUse executable + MCP stdio: unverified calls fail closed (407.3596ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2289.9539

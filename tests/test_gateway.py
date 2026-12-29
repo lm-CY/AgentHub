@@ -3,7 +3,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from agenthub.gateway import Gateway, RPCError, TransportError, RATE_LIMIT
+from agenthub.gateway import Gateway, RPCError, TransportError, TransportTimeout, RATE_LIMIT
 
 
 class FakeHub:
@@ -303,5 +303,45 @@ class GatewayTests(unittest.TestCase):
         self.assertFalse(self.hub.calls)
         self.assertEqual(self.g.db.execute('select count(*) from policy').fetchone()[0],0)
         self.assertCode('BAD_OP',lambda:self.g.rpc('discover','a',{}))
+
+    def test_discovery_fresh_and_legacy_driver_support(self):
+        calls=[]
+        result={'sessions':[],'truncated':False}
+        def driver(url,token,data,timeout):
+            self.assertTrue(url.endswith('/discover'))
+            self.assertEqual(timeout,13)
+            calls.append(data)
+            if data:
+                raise RPCError('INVALID','legacy driver',400)
+            return result
+        self.g.driver_client=driver
+        self.assertEqual(self.g.discover(fresh=False),result)
+        self.assertEqual(self.g.discover(fresh=True),result)
+        self.assertEqual(self.g.discover(),result)
+        self.assertCode('INVALID_REQUEST',lambda:self.g.discover(fresh='true'))
+        self.assertEqual(calls,[{'fresh':False},{},{},{}])
+
+    def test_discovery_error_mapping_never_replays_or_leaks_driver_details(self):
+        for error,code,status in [
+            (TimeoutError('secret'),'DISCOVERY_TIMEOUT',504),
+            (TransportTimeout('secret'),'DISCOVERY_TIMEOUT',504),
+            (TransportError('secret'),'DRIVER_UNAVAILABLE',503),
+            (RPCError('DISCOVERY_TIMEOUT','secret',504),'DISCOVERY_TIMEOUT',504),
+            (RPCError('DISCOVERY_UNSUPPORTED','secret',501),'DISCOVERY_UNSUPPORTED',501),
+            (RPCError('internal','secret',503),'DISCOVERY_UNAVAILABLE',503),
+            (RPCError('UNAUTHORIZED','secret',401),'DISCOVERY_UNAVAILABLE',503),
+        ]:
+            with self.subTest(code=code):
+                calls=[]
+                def driver(url,token,data,timeout):
+                    calls.append(data)
+                    raise error
+                self.g.driver_client=driver
+                with self.assertRaises(RPCError) as raised:
+                    self.g.discover(fresh=False)
+                self.assertEqual((raised.exception.code,raised.exception.status),(code,status))
+                self.assertNotIn('secret',raised.exception.message)
+                self.assertEqual(calls,[{'fresh':False}])
+        self.assertEqual(self.hub.calls,[])
 
 if __name__=='__main__': unittest.main()

@@ -71,8 +71,57 @@ class OperatorTests(unittest.TestCase):
         self.items.pop(0)
         self.bad('STALE_SELECTION',self.book.register,a)
         self.mock.side_effect=gateway.TransportError()
-        self.bad('DISCOVERY_FAILED',self.book.register,a)
+        self.bad('GATEWAY_UNAVAILABLE',self.book.register,a)
         self.assertEqual(self.book.directory()['sessions'],[])
+
+    def test_preview_opt_in_and_fresh_registration(self):
+        self.book.dispatch('discover',{'instance':self.first})
+        self.assertEqual(self.mock.call_args.args[2],{})
+        page=self.book.dispatch('discover',{'instance':self.first,'fresh':False})
+        self.assertEqual(self.mock.call_args.args[2],{'fresh':False})
+        self.assertEqual(self.mock.call_args.kwargs['timeout'],16)
+        first=page['sessions'][0]
+        payload=dict(name='test',native=first['native'],instance=self.first,
+                     ticket=first['ticket'],expires=page['expires'])
+        self.bad('INVALID',self.book.register,dict(payload,fresh=False))
+        self.mock.side_effect=gateway.RPCError('DISCOVERY_TIMEOUT','DO NOT LOG',504)
+        self.bad('DISCOVERY_TIMEOUT',self.book.register,payload)
+        self.assertEqual(self.mock.call_args.args[2],{})
+        self.assertEqual(self.book.directory()['sessions'],[])
+        self.mock.side_effect=None
+        self.book.dispatch('discover',{'instance':self.first,'fresh':True})
+        self.assertEqual(self.mock.call_args.args[2],{})
+        self.book.register(payload)
+        self.assertEqual(self.mock.call_args.args[2],{})
+        self.assertEqual(self.mock.call_count,5)
+
+    def test_discover_request_rejects_non_bool_or_unexpected_args(self):
+        for extra in ({'fresh':1},{'fresh':None},{'fresh':'false'},{'host':'malicious'}):
+            self.bad('INVALID',self.book.dispatch,'discover',dict(extra,instance=self.first))
+        self.mock.assert_not_called()
+
+    def test_console_discovery_errors_are_safe_and_specific(self):
+        for error,code,status in [
+            (gateway.TransportTimeout(),'DISCOVERY_TIMEOUT',504),
+            (gateway.TransportError(),'GATEWAY_UNAVAILABLE',503),
+            (gateway.RPCError('DRIVER_UNAVAILABLE','secret',503),'DRIVER_UNAVAILABLE',503),
+            (gateway.RPCError('DISCOVERY_UNAVAILABLE','secret',503),'DISCOVERY_UNAVAILABLE',503),
+            (gateway.RPCError('DRIVER_CHANGED','secret',409),'DRIVER_CHANGED',409),
+            (gateway.RPCError('UNEXPECTED','secret',502),'DISCOVERY_FAILED',503),
+        ]:
+            with self.subTest(code=code):
+                self.mock.side_effect=error
+                with self.assertRaises(st.Fault) as raised:
+                    self.book.discover(self.first,fresh=False)
+                self.assertEqual((raised.exception.code,raised.exception.status),(code,status))
+                self.assertNotIn('secret',str(raised.exception))
+        self.assertEqual(self.mock.call_count,6)
+
+    def test_old_gateway_preview_falls_back_only_for_rejected_option(self):
+        self.mock.side_effect=[gateway.RPCError('INVALID_REQUEST','old gateway',400),
+                               {'sessions':self.items,'truncated':False}]
+        self.assertEqual(len(self.book.discover(self.first,fresh=False)['sessions']),2)
+        self.assertEqual([c.args[2] for c in self.mock.call_args_list],[{'fresh':False},{}])
 
     def test_reject_duplicate_identity_and_unexpected_data(self):
         self.items[1]['native']=self.items[0]['native']

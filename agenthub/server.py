@@ -1,5 +1,7 @@
 """Loopback instance service. All administration is local CLI-only."""
-import argparse, json, os, socket, sqlite3, sys
+import argparse, json, os, socket, sqlite3, sys, time
+from . import resources
+from . import __version__
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -9,11 +11,18 @@ from .core import dispatch
 MAX_REQUEST=64*1024
 class Server(ThreadingHTTPServer):
     daemon_threads=True
+    timer_db=None
+    def service_actions(self):
+        if self.timer_db is not None:
+            try: resources.tick(self.timer_db,time.time())
+            except sqlite3.Error:
+                # The next service tick or authenticated transaction retries.
+                sys.stderr.write("AgentHub resource sweep deferred.\n")
     def handle_error(self,request,client_address):
         # Never emit request headers, bearer, bodies, or native outputs.
         sys.stderr.write("AgentHub connection closed without response.\n")
 class Handler(BaseHTTPRequestHandler):
-    server_version='AgentHub/0.1'
+    server_version='AgentHub/'+__version__
     sys_version=''
     def log_message(self,*args): pass
     def setup(self):
@@ -32,8 +41,14 @@ class Handler(BaseHTTPRequestHandler):
         host=self.headers.get('Host','').lower()
         return host in (f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}') and not self.headers.get('Origin')
     def do_GET(self):
-        if self.local() and self.path=='/health': self.reply(200,{'ok':True,'protocol':1})
-        else: self.reply(404,{'ok':False,'error':'NOT_FOUND'})
+        if not self.local() or self.path!='/health':
+            return self.reply(404,{'ok':False,'error':'NOT_FOUND'})
+        try:
+            with closing(connection(self.server.root)) as db:
+                db.execute("SELECT 1 FROM instances LIMIT 1").fetchone()
+        except (Fault,sqlite3.Error,OSError):
+            return self.reply(503,{'ok':False,'error':'DATABASE_BUSY_OR_UNAVAILABLE'})
+        self.reply(200,{'ok':True,'protocol':1})
     def do_POST(self):
         try:
             need(self.local() and self.path=='/rpc','NOT_FOUND',status=404)
@@ -59,11 +74,17 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root',required=True);p.add_argument('--port',type=int,default=38585)
     a=p.parse_args()
-    with closing(connection(a.root)) as db: db.execute('SELECT 1 FROM instances')
-    with Server(('127.0.0.1',a.port),Handler) as s:
-        s.root=a.root
-        print(f'AgentHub listening on http://127.0.0.1:{s.server_port}',flush=True)
-        try:s.serve_forever()
-        except KeyboardInterrupt: pass
+    # Keep WAL attached until shutdown. Closing the last handle per RPC
+    # repeatedly deletes/recreates the WAL and shared files on Windows.
+    # This idle handle never holds a transaction and is not shared by threads.
+    with closing(connection(a.root)) as keeper:
+        keeper.execute('SELECT 1 FROM instances LIMIT 1').fetchall()
+        keeper.execute('PRAGMA busy_timeout=50')
+        with Server(('127.0.0.1',a.port),Handler) as s:
+            s.root=a.root
+            s.timer_db=keeper
+            print(f'AgentHub listening on http://127.0.0.1:{s.server_port}',flush=True)
+            try:s.serve_forever()
+            except KeyboardInterrupt: pass
 if __name__=='__main__': main()
 

@@ -50,10 +50,23 @@ test('native throw is uncertain and no second attempt; flush false/throw/timeout
   for(const flush of [()=>false,()=>{throw Error('flush')},()=>new Promise(()=>{})]){const f=fixture();f.services.sessions.flush=flush;const r=await delivery(f)(f.a.id,envelope);assert.equal(r.outcome,'accepted');assert.notEqual(r.persisted,true);}
 });
 test('model cannot impersonate sender or inject gateway config; all operations derive identity from trusted context',async()=>{
-  const f=fixture(), calls=[];installTools(f.ctx,x=>x,async()=>({rpc(op,id,args){calls.push({op,id,args});return{ok:true};}}));
-  assert.equal(f.tools.size,6);for(const t of f.tools.values())await t.execute({display:'same',workspace:'ws',query:'q',to:'dest',body:'data',request_id:'r',ref:'ref',native:'victim',sender:'victim',gatewayFile:'evil',token:'evil'}, {agent:f.a});
+  const f=fixture(), calls=[];installTools(f.ctx,x=>x,async()=>({rpc(op,id,args){calls.push({op,id,args});return op==='list'?[]:{ok:true};}}));
+  assert.equal(f.tools.size,14);for(const t of f.tools.values())if(!t.name.startsWith('agenthub_resource_'))await t.execute({display:'same',workspace:'ws',query:'q',to:'dest',body:'data',request_id:'r',ref:'ref',native:'victim',sender:'victim',gatewayFile:'evil',token:'evil'}, {agent:f.a});
   assert.equal(calls.length,6);for(const c of calls){assert.equal(c.id,f.a.id);for(const k of ['native','sender','gatewayFile','token'])assert(!(k in c.args));}
   assert.throws(()=>callerIdentity(f.ctx,{agent:{...f.a,session:{...f.a.session,header:{origin:'subagent'}}}}));assert.throws(()=>callerIdentity(f.ctx,{}));
+});
+test('DSH list wraps only arrays in items and preserves an empty result and errors',async()=>{
+  const f=fixture(), rows=[{uid:'ah:test',display:'同名'}];
+  let result=rows;
+  installTools(f.ctx,x=>x,async()=>({rpc(){return result;}}));
+  const list=f.tools.get('agenthub_list');
+  const run=()=>list.execute({query:'同名'},{agent:f.a});
+  assert.equal(list.output.schema.properties.items.type,'array');
+  assert.deepEqual(await run(),{items:rows});
+  result=[];
+  assert.deepEqual(await run(),{items:[]});
+  result={items:[]};
+  await assert.rejects(run(),/列表格式异常/);
 });
 test('DSH opt-in registration accepts name or legacy display and never silently enrolls a session',async()=>{
   const f=fixture(),calls=[];

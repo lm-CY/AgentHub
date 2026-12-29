@@ -1,5 +1,7 @@
 # 协议、身份与投递语义
 
+0.1.2 的 [DSH 候选枚举](DSH-DISCOVERY.md) 为管理端的发现请求增加了可选布尔字段 `fresh`。默认实时读取，只有显式传 `false` 才允许短时预览。无任何新身份或消息权限。
+
 **0.1.1 的登记规则**见[按需登记与本机通讯录](REGISTRATION.md)。网关普通 RPC 新增 `whoami`，由网关使用身份策略快照只读解析，不创建会话记录。只有显式 `register` 或管理员选定并复核的原生 ID 可登记。未注册会话的 list、send、reply、status 返回 NOT_REGISTERED。名称可重复，不能当作投递地址。
 
 Windows 复验补充：`wake:not_requested` 仅说明接入端未显式请求恢复。已加载的线程仍可能自动启动回合，独立进程中的原线程也可能仅看到排队项。不要用该字段推断是否执行或计费。详见[实测记录](../WINDOWS-ACCEPTANCE.md)。

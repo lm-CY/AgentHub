@@ -1,0 +1,5 @@
+Native DSH kernel: idle, running steer, running queue, JSONL flush, cold resume and real WorkspaceRegistry archive/deny/unarchive passed.
+Native DSH tools: whoami and denied list left directory empty; explicit registration granted no access.
+PASS DSH kernel ToolsService.execute: validated and rendered self, empty and authorized cross-instance lists
+Actual DSH plugin apply + native defineTool registrations + real hub/gateways: send and exact native reply passed.
+Deterministic in-process model stub calls: 6 (no paid requests)

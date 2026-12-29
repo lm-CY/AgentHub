@@ -1,0 +1,2 @@
+PASS no Codex: DSH native kernel + synthetic Antigravity PreToolUse + stdio MCP + real hub and two gateways.
+PASS HELD -> WAITING -> OFFERED -> HELD -> FREE; no cross-owner release, no unauthorized note, no messages or tickets left.

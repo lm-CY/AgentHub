@@ -1,39 +1,20 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-pushd "%~dp0" || exit /b 1
-set "PYTHONUTF8=1"
-set "PYTHONDONTWRITEBYTECODE=1"
-set "HUB_PY=%AGENTHUB_PYTHON%"
-set "HUB_OPT="
-if defined HUB_PY goto start
-for /f "delims=" %%P in ('powershell.exe -NoProfile -NonInteractive -Command "$r=Get-AppxPackage -Name 'OpenAI.CodexPrimaryRuntime*' | Sort-Object Version -Descending | Select-Object -First 1; if($r){$p=Join-Path $r.InstallLocation 'dependencies\python\python.exe';if(Test-Path -LiteralPath $p){$p}}" 2^>nul') do set "HUB_PY=%%P"
-if defined HUB_PY goto start
-where.exe py.exe >nul 2>&1
-if not errorlevel 1 (
-  set "HUB_PY=py.exe"
-  set "HUB_OPT=-3"
-  goto start
+pushd "%~dp0"
+if not defined AGENTHUB_DIR set "AGENTHUB_DIR=%LOCALAPPDATA%\AgentHub"
+if not exist "%AGENTHUB_DIR%\components.json" if exist "%LOCALAPPDATA%\AgentHub-Pilot\components.json" set "AGENTHUB_DIR=%LOCALAPPDATA%\AgentHub-Pilot"
+set "BUNDLE=%AGENTHUB_DIR%\releases\0.2.0"
+if exist "%BUNDLE%\runtime\python\python.exe" (
+  if /i "%~1"=="--demo" (
+    call "%BUNDLE%\AgentHub.cmd" demo
+  ) else (
+    call "%BUNDLE%\AgentHub.cmd" "%~1"
+  )
+  popd
+  exit /b
 )
-set "HUB_PY=python.exe"
-:start
-"%HUB_PY%" %HUB_OPT% -B -c "import sys,sqlite3; assert sys.version_info >= (3,10); from agenthub.console import AddressBook" || goto missing
-if /i "%~1"=="--check" goto done
-if /i "%~1"=="--demo" goto demo
-if not defined AGENTHUB_DIR set "AGENTHUB_DIR=%LOCALAPPDATA%\AgentHub-Pilot"
-if not exist "%AGENTHUB_DIR%\hub\admin.json" goto demo
-"%HUB_PY%" %HUB_OPT% -B -m agenthub.console --root "%AGENTHUB_DIR%\hub" --gateway-file "%AGENTHUB_DIR%\dsh.gateway.json" --gateway-file "%AGENTHUB_DIR%\codex.gateway.json"
-if errorlevel 1 goto failed
-goto done
-:demo
-echo Local demo only. Close this window or press Ctrl+C to stop.
-"%HUB_PY%" %HUB_OPT% -B -m agenthub.console --demo
-if errorlevel 1 goto failed
-:done
+if not defined AGENTHUB_PYTHON set "AGENTHUB_PYTHON=python.exe"
+echo Source preview only. For Windows installation use the standalone ZIP.
+"%AGENTHUB_PYTHON%" -B -X utf8 -m agenthub.console --demo
+if errorlevel 1 pause
 popd
-exit /b 0
-:missing
-echo Python 3.10+ with SQLite required. Set AGENTHUB_PYTHON to your python.exe path.
-:failed
-popd
-if /i not "%~1"=="--check" pause
-exit /b 1

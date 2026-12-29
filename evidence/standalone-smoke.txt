@@ -1,0 +1,4 @@
+PASS private Python, isolated PATH/home, DSH + second synthetic gateway, no Codex or Node required
+PASS gateway and hub fault isolation, automatic restart, durable offer, authorized handoff, confirmation and release
+PASS supervisor crash recovery under login watchdog; database identity retained
+PASS pause, resume, missing optional Codex receiver does not interrupt registration or resource status

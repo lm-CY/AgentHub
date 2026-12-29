@@ -115,6 +115,51 @@ async function addFromAddressBook(gateway,native,name){
     {cwd:repo,env,windowsHide:true,encoding:'utf8',timeout:25000});
   return JSON.parse(stdout);
 }
+function createResource(a,b){
+  // Administrative access is restricted to this script's disposable hub.
+  const script=[
+    'from agenthub import resources,store',
+    'import sys,time,json,contextlib',
+    'with contextlib.closing(store.connection(sys.argv[1])) as db, store.transaction(db):',
+    '    plan=dict(action="create",scope="Fixture",name="Module",members=sys.argv[2:],wake=True)',
+    '    print(json.dumps(resources.admin(db,plan,time.time())["resources"][0]["id"]))'
+  ].join('\n');
+  const p=spawnSync(py,['-B','-c',script,hub,a,b],{cwd:repo,env,encoding:'utf8',timeout:6000,windowsHide:true});
+  assert.equal(p.status,0,p.stderr);
+  return JSON.parse(p.stdout);
+}
+async function exerciseResources(a,A,b,peer,D){
+  const resource_id=createResource(A.uid,D.uid);
+  const ask=(purpose,extra={})=>({resource_id,purpose,mode:'exclusive',request_id:randomUUID(),...extra});
+  const change=(lease_id,extra={})=>({lease_id,request_id:randomUUID(),...extra});
+  const first=ask('修正逻辑'),note='交接完成，先刷新版本';
+  assert.equal((await tool(b,'resource_status',{resource_id},true)).code,'RESOURCE_DENIED');
+  const {lease:holder}=await tool(a,'resource_acquire',first);
+  assert.equal(holder.state,'HELD');
+  assert.equal((await tool(a,'resource_acquire',first)).lease.id,holder.id);
+  assert.equal((await tool(a,'resource_renew',change(holder.id))).lease.state,'HELD');
+  const {lease:queued}=await peer.run('resource_acquire',ask('检查结果',{queue:true,wake:true}));
+  assert.equal(queued.state,'WAITING');assert.equal(queued.position,1);
+  assert.equal((await tool(a,'resource_release',change(queued.id),true)).code,'RESOURCE_STALE');
+  assert.equal((await tool(a,'resource_release',change(holder.id,{note}))).lease.state,'RELEASED');
+  const notice=await until(async()=>{
+    const {notifications}=await peer.run('resource_inbox');
+    return notifications.find(n=>n.kind==='OFFERED'&&n.delivery==='delivered');
+  },'DSH resource notice');
+  assert.equal(notice.lease_id,queued.id);assert.equal(notice.note,note);
+  await peer.run('observed',{text:notice.id});
+  assert.equal((await peer.run('resource_ack',{notification_id:notice.id})).acknowledged,true);
+  const offered=(await peer.run('resource_status',{resource_id})).resources[0];
+  assert.equal(offered.state,'OFFERED');
+  assert.equal((await peer.run('resource_confirm',change(queued.id))).lease.state,'HELD');
+  assert.equal((await tool(a,'resource_acquire',ask('不要预约',{queue:false}),true)).code,'RESOURCE_BUSY');
+  const {lease:tail}=await tool(a,'resource_acquire',ask('重新申请'));
+  assert.equal(tail.state,'WAITING');
+  assert.equal((await tool(a,'resource_cancel',change(tail.id))).lease.state,'CANCELLED');
+  assert.equal((await peer.run('resource_release',change(queued.id))).lease.state,'RELEASED');
+  assert.equal((await tool(a,'resource_status',{resource_id})).resources[0].state,'FREE');
+  console.log('PASS native Codex MCP + DSH resource tools: UID checks, HELD, queue, release, delivered wake, handoff note, confirmation, cancel, FREE');
+}
 async function until(check,what){
   for(let i=0;i<100;i++){
     const result=await check();
@@ -222,6 +267,7 @@ try{
     assert(await service.readExact(id));
     assert.equal((await tool(id,'agent_whoami')).registered,false);
     assert.equal((await tool(id,'agent_list',{},true)).code,'NOT_REGISTERED');
+    assert.equal((await tool(id,'resource_status',{},true)).code,'NOT_REGISTERED');
     assert.equal((await tool(id,'agent_whoami')).registered,false);
   }
   assert.equal(new Set(ids).size,5);
@@ -272,6 +318,7 @@ try{
   assert.deepEqual(checkManual.peers.map(x=>x.uid),[manualDsh.uid]);
   assert.equal(admin('directory').length,12);
   console.log('PASS DSH signed address book selection visible in native plugin, no implicit grants.');
+  await exerciseResources(a,A,b,peer,D);
   await peer.run('list');
   await tool(a,'agent_list');
   await tool(b,'agent_list');

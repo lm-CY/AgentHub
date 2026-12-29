@@ -39,11 +39,11 @@ async function host(){
   initProfile(dir,['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app','@deepseek-ai/dsh-desktop-host',pkg]);
   const dst = path.join(dir,'node_modules',pkg);
   fs.mkdirSync(dst,{recursive:true});
-  for(const f of ['index.js','package.json','driver.mjs','discovery.mjs','cordis.patch.yml','common.mjs']){
-    fs.copyFileSync(path.join(repo,'adapters',f==='common.mjs'?'':'dsh',f),path.join(dst,f));
+  for(const f of ['index.js','package.json','driver.mjs','discovery.mjs','cordis.patch.yml','common.mjs','resource-tools.mjs']){
+    fs.copyFileSync(path.join(repo,'adapters',['common.mjs','resource-tools.mjs'].includes(f)?'':'dsh',f),path.join(dst,f));
   }
   const config=path.join(dir,'package.json'), pack=JSON.parse(fs.readFileSync(config));
-  pack.dependencies={...pack.dependencies,[pkg]:'0.1.1'};
+  pack.dependencies={...pack.dependencies,[pkg]:JSON.parse(fs.readFileSync(path.join(dst,'package.json'))).version};
   fs.writeFileSync(config,JSON.stringify(pack));
   const disable=['session-title-llm','session-telemetry-otel','desktop-product-telemetry','product-analytics',
                  'llm-deepseek','llm-deepseek-account','remote-config','schedule','hmr'];
@@ -80,12 +80,50 @@ async function host(){
       agents.push(agent);
     }
     const [a,b,c]=agents;
+    // Use a real, disposed Session to check the attributed host-only projection.
+    // Looking up the title must not reopen it or trigger a model request.
+    const cold=await ctx.agents.create({sessionId:'session-'+randomUUID(),agentOptions:{provider:'fixture',model:'stub'},meta:{cwd:work}});
+    const coldId=cold.agent.id;
+    const coldTitle='归档前的冷标题 '+randomUUID().slice(-6);
+    ctx.sessionTitle.rename(cold.agent.session,coldTitle);
+    await ctx.sessions.flush(cold.agent.session);
+    await ctx.sessionProjectionCache.write(cold.agent.session);
+    await cold.dispose();
+    assert(!ctx.sessions.get(coldId));
+    const {discoverDsh}=await import(pathToFileURL(path.join(dst,'discovery.mjs')).href);
+    const coldRow=(await discoverDsh(ctx)).sessions.find(s=>s.native===coldId);
+    assert.equal(coldRow?.display,coldTitle);
+    assert(!ctx.sessions.get(coldId));
+    assert.equal(calls.length,0);
+    await reg.archiveSession(coldId);
+    assert(!(await discoverDsh(ctx)).sessions.some(s=>s.native===coldId));
+    console.log('PASS disposed DSH session: attributed title restored from cache, no activation, archive excluded');
     const tool=(agent,name,args={})=>ctx.tools.get('agenthub_'+name,agent).execute(args,{agent});
     for(const agent of agents)assert.equal((await tool(agent,'whoami')).registered,false);
     await assert.rejects(tool(b,'list'),{code:'NOT_REGISTERED'});
     const A=await tool(a,'register',{name:'项目协作'});
     assert.equal((await tool(a,'whoami')).short,A.short);
-    assert.equal((await tool(a,'list')).length,1);
+    // ToolDefinition.execute alone skips DSH's schema validation and rendering.
+    async function throughHost(agent,name,args={}){
+      const id=randomUUID();
+      const {results}=await ctx.tools.execute({
+        agent,signal:AbortSignal.timeout(8000),
+        calls:[{type:'tool-call',id,name:'agenthub_'+name,arguments:JSON.stringify(args)}]
+      });
+      assert.equal(results.length,1);
+      assert.equal(results[0].callId,id);
+      const {result}=results[0];
+      if(result.isError)throw Error(JSON.stringify(result.error));
+      assert.deepEqual(JSON.parse(result.content[0].text),result.value);
+      return result.value;
+    }
+    async function listThroughHost(agent,query){
+      const result=await throughHost(agent,'list',query===undefined?{}:{query});
+      assert(Array.isArray(result.items));
+      return result.items;
+    }
+    assert.deepEqual((await listThroughHost(a)).map(x=>x.uid),[A.uid]);
+    assert.deepEqual(await listThroughHost(a,'no-matching-'+randomUUID()),[]);
     console.log('PASS Desktop 0.3.0-rc.4 real workspace: three unregistered sessions, one explicit registration, no grants');
     // Persist local synthetic history so the native session index can see B.
     const deliver=(await import(pathToFileURL(path.join(dst,'driver.mjs')).href)).makeDelivery(ctx,ds('dsh-llm').createUserMessage);
@@ -128,6 +166,37 @@ async function host(){
     const allow=spawnSync(process.env.PYTHON,['-B','-m','agenthub.admin','allow','--root',path.join(root,'hub'),A.uid,B.uid],
                           {cwd:repo,windowsHide:true,timeout:6000});
     assert.equal(allow.status,0);
+    const visible=await listThroughHost(a,'项目协作');
+    assert.deepEqual(visible.map(x=>x.uid).sort(),[A.uid,B.uid].sort());
+    assert(visible.every(x=>!('native' in x)));
+    assert.deepEqual((await listThroughHost(b)).map(x=>x.uid),[B.uid]);
+    console.log('PASS Desktop ToolsService.execute: schema + render, empty, self, same-name authorized pair and reverse filtering');
+    const create=spawnSync(process.env.PYTHON,['-B','-c',[
+      'from agenthub import resources,store',
+      'import sys,time,contextlib',
+      'with contextlib.closing(store.connection(sys.argv[1])) as db, store.transaction(db):',
+      '    data=dict(action="create",scope="demo",name="build",members=sys.argv[2:])',
+      '    print(resources.admin(db,data,time.time())["resources"][0]["id"])',
+    ].join('\n'),path.join(root,'hub'),A.uid,B.uid],{cwd:repo,windowsHide:true,timeout:6000,encoding:'utf8'});
+    assert.equal(create.status,0,create.stderr);
+    const resource_id=create.stdout.trim();
+    const ask=purpose=>({resource_id,purpose,mode:'exclusive',request_id:randomUUID(),queue:true,wake:false});
+    const change=id=>({lease_id:id,request_id:randomUUID()});
+    const first=(await throughHost(a,'resource_acquire',ask('构建'))).lease;
+    assert.equal(first.state,'HELD');
+    const queued=(await throughHost(b,'resource_acquire',ask('回归'))).lease;
+    assert.equal(queued.state,'WAITING');
+    assert.equal((await throughHost(a,'resource_renew',change(first.id))).lease.state,'HELD');
+    assert.equal((await throughHost(a,'resource_release',{...change(first.id),note:'构建完成'})).lease.state,'RELEASED');
+    const notice=(await throughHost(b,'resource_inbox')).notifications.find(n=>n.kind==='OFFERED');
+    assert.equal(notice.lease_id,queued.id);assert.equal(notice.note,'构建完成');
+    assert((await throughHost(b,'resource_ack',{notification_id:notice.id})).acknowledged);
+    assert.equal((await throughHost(b,'resource_confirm',change(queued.id))).lease.state,'HELD');
+    const tail=(await throughHost(a,'resource_acquire',ask('检查'))).lease;
+    assert.equal((await throughHost(a,'resource_cancel',change(tail.id))).lease.state,'CANCELLED');
+    await throughHost(b,'resource_release',change(queued.id));
+    assert.equal((await throughHost(b,'resource_status',{resource_id})).resources[0].state,'FREE');
+    console.log('PASS Desktop resource tools via native output validation: acquire, queue, renew, release, inbox, ack, confirm, cancel and status');
     const receipt=await send();
     assert.equal(receipt.state,'delivered');
     await until(()=>calls.some(o=>o.id===b.id&&o.m.includes(receipt.id))&&b.status==='idle','B direct');
@@ -186,5 +255,5 @@ async function main(){
   }
 }
 if(process.argv[2]==='--isolated-child'){
-  host().then(()=>process.exit(0)).catch(e=>{console.error('TEST ERROR '+e.message.slice(0,120));process.exit(1);});
+  host().then(()=>process.exit(0)).catch(e=>{console.error('TEST ERROR '+e.message.slice(0,120)+' '+e.stack.split('\n').slice(1,4).map(x=>x.split('/').at(-1).split('\\').at(-1)).join(' '));process.exit(1);});
 }else main().catch(e=>{console.error(e.message);process.exitCode=1;});

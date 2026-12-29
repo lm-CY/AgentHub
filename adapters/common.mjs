@@ -5,11 +5,11 @@ import {randomBytes,timingSafeEqual} from 'node:crypto';
 
 function failure(code,message=code){return Object.assign(new Error(message),{code});}
 const MAX=128*1024;
-function request(port,path,token,payload){
+function request(port,path,token,payload,signal){
   return new Promise((resolve,reject)=>{
     const body=Buffer.from(JSON.stringify(payload));
     if(body.length>MAX){reject(failure('OVERSIZE'));return;}
-    const req=http.request({hostname:'127.0.0.1',port,path,method:'POST',headers:{
+    const req=http.request({hostname:'127.0.0.1',port,path,method:'POST',signal,headers:{
       'Authorization':'Bearer '+token,'Content-Type':'application/json','Content-Length':body.length
     },timeout:30000},res=>{
       let chunks=[],n=0;
@@ -33,7 +33,7 @@ export function makeClient(configFile){
   const cfg=JSON.parse(readFileSync(configFile,'utf8'));
   const port=cfg.listen_port,t=cfg.gateway_token;
   if(!Number.isInteger(port)||port<1024||port>65535||typeof t!=='string'||t.length<16)throw failure('BAD_CONFIG');
-  return Object.freeze({rpc:(op,native,args={})=>request(port,'/rpc',t,{op,native,args})});
+  return Object.freeze({rpc:(op,native,args={},signal)=>request(port,'/rpc',t,{op,native,args},signal)});
 }
 function respond(res,status,obj){
   const data=Buffer.from(JSON.stringify(obj));
@@ -73,7 +73,7 @@ function discoveryPage(page){
   return {sessions,truncated};
 }
 
-export async function serveDriver(client,deliver,{health=async()=>true,reattachMs=5000,discover}={}){
+export async function serveDriver(client,deliver,{health=async()=>true,reattachMs=5000,retryInitial=false,discover}={}){
   const t=randomBytes(32).toString('base64url');
   const s=http.createServer({requestTimeout:15000,headersTimeout:5000},async(req,res)=>{
     try {
@@ -89,13 +89,19 @@ export async function serveDriver(client,deliver,{health=async()=>true,reattachM
       for await(const c of req){length+=c.length;if(length>MAX)throw failure('OVERSIZE');parts.push(c);}
       const obj=JSON.parse(Buffer.concat(parts).toString('utf8'));
       if(req.url==='/discover'){
-        if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).length)
+        // A legacy {} request or confirmation always bypasses the optional
+        // preview cache. Only an explicit boolean false permits a cached view.
+        if(!obj||typeof obj!=='object'||Array.isArray(obj)||
+           Object.keys(obj).some(k=>k!=='fresh'||typeof obj[k]!=='boolean'))
           return respond(res,400,{ok:false,error:'INVALID'});
         if(typeof discover!=='function')return respond(res,501,{ok:false,error:'DISCOVERY_UNSUPPORTED'});
         try{
-          const result=discoveryPage(await discover());
+          const result=discoveryPage(await discover({fresh:obj.fresh!==false}));
           return respond(res,200,{ok:true,result});
-        }catch{return respond(res,503,{ok:false,error:'DISCOVERY_UNAVAILABLE'});}
+        }catch(e){
+          if(e?.code==='DISCOVERY_TIMEOUT')return respond(res,504,{ok:false,error:'DISCOVERY_TIMEOUT'});
+          return respond(res,503,{ok:false,error:'DISCOVERY_UNAVAILABLE'});
+        }
       }
       if(typeof obj.native!=='string'||typeof obj.envelope?.body!=='string'||typeof obj.envelope?.id!=='string')return respond(res,400,{ok:false,error:'INVALID'});
       let result;
@@ -105,11 +111,31 @@ export async function serveDriver(client,deliver,{health=async()=>true,reattachM
     }catch{if(!res.headersSent)respond(res,400,{ok:false,error:'INVALID'});}
   });
   await new Promise((ok,no)=>{s.once('error',no);s.listen(0,'127.0.0.1',ok);});
-  const register=()=>client.rpc('attach_driver',null,{port:s.address().port,token:t});
-  // Fresh gateway startup loses its ephemeral, credentialed callback. Reattach without
-  // rotating the hub epoch or re-delivering any message contents.
-  const timer=setInterval(()=>{if(s.listening)void register().catch(()=>{});},reattachMs);timer.unref();
-  try{await register();}catch(e){clearInterval(timer);s.close();throw e;}
-  return {close:()=>new Promise(resolve=>{clearInterval(timer);s.close(()=>resolve());s.closeIdleConnections?.();})};
+  // The gateway may start after DSH or restart while its plugin is alive.
+  // Keep one callback port and never overlap attach attempts or replay a delivery.
+  const abort=new AbortController();
+  const port=s.address().port;
+  const register=()=>client.rpc('attach_driver',null,{port,token:t},abort.signal);
+  let timer,closing;
+  function schedule(){
+    if(abort.signal.aborted)return;
+    timer=setTimeout(async()=>{
+      if(abort.signal.aborted)return;
+      try{await register();}catch{/* retry after a bounded pause */}
+      schedule();
+    },Math.max(250,reattachMs));
+    timer.unref();
+  }
+  try{await register();}
+  catch(e){if(!retryInitial){s.close();throw e;}}
+  schedule();
+  return {close(){
+    if(!closing){
+      abort.abort();
+      clearTimeout(timer);
+      closing=new Promise(resolve=>{s.close(()=>resolve());s.closeIdleConnections?.();});
+    }
+    return closing;
+  }};
 }
 

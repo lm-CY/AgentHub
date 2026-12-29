@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import {randomBytes} from 'node:crypto';
+import {supportedCli} from './receiver-core.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function remoteCall(endpoint,token,method,params,deadline) {
   return new Promise(resolve=>{
@@ -12,7 +13,7 @@ function remoteCall(endpoint,token,method,params,deadline) {
     const timer=setTimeout(()=>finish(false),deadline);
     try{ws=new WebSocket(endpoint,{headers:{Authorization:'Bearer '+token}});}catch{return finish(false);}
     const write=obj=>{if(!done)try{ws.send(JSON.stringify(obj));}catch{finish(false);}};
-    ws.addEventListener('open',()=>write({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'agenthub-codex',version:'0.1.1'}}}));
+    ws.addEventListener('open',()=>write({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'agenthub-codex',version:'0.2.0'}}}));
     ws.addEventListener('message',ev=>{
       let m;try{m=JSON.parse(ev.data);}catch{return;}
       if(m.id===1){
@@ -63,6 +64,9 @@ async function unusedPort() {
 }
 export async function startQueueService(instance){
   if(typeof WebSocket!=='function')throw Error('Node 24 with authenticated WebSocket support is required');
+  if(!await supportedCli(instance)){
+    throw Object.assign(Error('Codex CLI unavailable or unsupported version'),{code:'UNSUPPORTED_CLI'});
+  }
   const endpoint='ws://127.0.0.1:'+await unusedPort();
   const token=randomBytes(32).toString('base64url');
   const dir=fs.mkdtempSync(path.join(instance.home,'agenthub-local-'));
@@ -70,12 +74,21 @@ export async function startQueueService(instance){
   const file=path.join(dir,'capability');
   fs.writeFileSync(file,token,{mode:0o600,flag:'wx'});
   let alive=true;
-  const p=spawn(instance.bin,['app-server','--listen',endpoint,'--ws-auth','capability-token','--ws-token-file',file],{cwd:instance.userHome,env:instance.childEnv,shell:false,windowsHide:true,stdio:'ignore'});
-  p.once('error',()=>alive=false);p.once('exit',()=>alive=false);
+  let p;
+  const exited=new Promise(resolve=>{
+    const ended=()=>{alive=false;resolve();};
+    try {
+      p=spawn(instance.bin,['app-server','--listen',endpoint,'--ws-auth','capability-token','--ws-token-file',file],{cwd:instance.userHome,env:instance.childEnv,shell:false,windowsHide:true,stdio:'ignore'});
+      p.once('error',ended);p.once('exit',ended);
+    }catch{ended();}
+  });
   let closed=false;
   const close=async()=>{
     if(closed)return;closed=true;
-    if(alive){p.kill();await Promise.race([new Promise(r=>p.once('close',r)),sleep(800)]);if(alive)p.kill('SIGKILL');}
+    if(alive){
+      p.kill();await Promise.race([exited,sleep(800)]);
+      if(alive){p.kill('SIGKILL');await Promise.race([exited,sleep(800)]);}
+    }
     try{fs.unlinkSync(file);fs.rmdirSync(dir);}catch{}
   };
   try{
@@ -83,7 +96,7 @@ export async function startQueueService(instance){
     for(let i=0;alive&&i<20;i++){if(await exactRemoteRead(endpoint,token,null,150)){ok=true;break;}await sleep(100);}
     if(!ok||!alive)throw Error('Dedicated authenticated local app-server unavailable; refusing implicit daemon fallback');
     return {
-      endpoint,token,available:()=>alive&&!closed,
+      endpoint,token,exited,available:()=>alive&&!closed,
       readExact:native=>alive&&!closed?exactRemoteRead(endpoint,token,native):Promise.resolve(false),
       discover:async()=>{
         if(!alive||closed)throw Error('Queue service unavailable');

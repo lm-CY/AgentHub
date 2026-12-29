@@ -13,11 +13,26 @@ const labels={active:'已登记',archived:'已暂停',retired:'已注销'};
 const errors={
   FORBIDDEN:'此管理链接已失效。请从启动通讯录的终端重新打开。', ADMIN_UNAVAILABLE:'管理凭证无效，请检查本机管理目录。',
   NO_GATEWAY:'当前实例未提供网关配置，请在目标会话内自行注册。',
-  DISCOVERY_FAILED:'接入端未就绪或不支持枚举。请检查网关和插件，或在目标会话内自行注册。',
+  GATEWAY_UNAVAILABLE:'无法连接实例网关，请检查 AgentHub 后台服务。',
+  DRIVER_UNAVAILABLE:'接收器未连接，请检查对应宿主和接入插件。',
+  DRIVER_CHANGED:'接收器刚刚重连，请重新读取候选。',
+  DISCOVERY_TIMEOUT:'宿主读取候选会话超时，请重新读取，或在目标会话内自行注册。',
+  DISCOVERY_UNSUPPORTED:'当前接入端不支持列出会话，请在目标会话内自行注册。',
+  DISCOVERY_UNAVAILABLE:'宿主暂时无法提供会话列表，请稍后重新读取。',
+  INVALID_DISCOVERY:'候选记录不完整或存在重复身份，已停止添加。请检查接入插件。',
+  DISCOVERY_FAILED:'无法读取候选会话，请核对网关及接入端配置。',
   STALE_DIRECTORY:'通讯录已变化。请关闭此窗口，刷新后重新选择。',
   STALE_SELECTION:'候选已过期或原生会话发生变化，请重新读取列表。',
   ALREADY_REGISTERED:'会话已经登记或已注销，请刷新通讯录。', BAD_NAME:'请输入 1 至 80 个可打印字符。',
   BAD_UID:'请选择两个不同且已启用的会话。', CONFIRM_REQUIRED:'请填写完整的通信短地址。',
+  RESOURCE_IN_USE:'资源正在使用或仍有预约，请等待交接完成。',
+  RESOURCE_EXISTS:'此分组已有同名资源，请更换名称。',
+  RESOURCE_NOT_FOUND:'资源已不存在，请刷新看板。',
+  RESOURCE_INVALID:'请检查资源名称、绝对路径和各项时限。',
+  RESOURCE_STALE:'资源状态已更新。请关闭此窗口，刷新后重新核对。',
+  RESOURCE_MEMBER_BUSY:'此成员仍在使用资源或等待核实，请先完成交接。',
+  RESOURCE_BAD_MEMBER:'会话已失效，请刷新后重新选择。',
+  RESOURCE_NOT_SUSPECT:'该租约已不再需要核实，请刷新后查看。',
   INVALID:'请检查输入内容。',RETIRED:'此地址已注销。', UNAVAILABLE:'本地数据暂时不可用，请稍后重试。'
 };
 function el(tag,cls,...contents){
@@ -52,8 +67,13 @@ history.replaceState(null,'',location.pathname);
 if(ticket)sessionStorage.setItem('agenthub',ticket);
 const key=ticket||sessionStorage.getItem('agenthub')||'';
 async function api(op,data={}){
-  const r=await fetch('/api/'+op,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  const deadline=(op==='discover'||op==='register')?20000:15000;
+  const r=await fetch('/api/'+op,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(deadline)});
   const packet=await r.json();
+  // A running v0.1.1 console may serve updated JS before its Python process
+  // is restarted. It only accepts {instance}, which always reads live data.
+  if(op==='discover'&&Object.hasOwn(data,'fresh')&&r.status===400&&packet.error==='INVALID')
+    return api(op,{instance:data.instance});
   if(!r.ok)throw Error(errors[packet.error]||'操作未完成。请刷新后核对状态。');
   return packet.result;
 }
@@ -67,12 +87,22 @@ function say(message){
   $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>$('toast').hidden=true,2800);
 }
-function describe(e){return e instanceof TypeError || e.name==='TimeoutError'?'无法连接本机通讯录。请检查进程，刷新后再核对结果。':e.message;}
+function describe(e){return e instanceof TypeError || e.name==='TimeoutError'?'无法连接本机管理服务，请检查进程并刷新。':e.message;}
 function err(e,which='problem'){
   $(which).textContent=describe(e);$(which).hidden=false;
 }
 function resetFilters(){
   $('query').value='';$('status').value='';$('instance').value='';
+}
+function setDirectory(next){
+  db=next;
+  $('runtime').disabled=false;
+  $('runtime').classList.toggle('partial',db.runtime?.components?.some(c=>['retrying','missing','stopped'].includes(c.state))||false);
+  $('demo').hidden=!db.demo;
+  const value=$('instance').value;
+  $('instance').replaceChildren(option('全部实例',''),...db.instances.map(i=>option(instanceName(i),i.id)));
+  if(inst(value))$('instance').value=value;
+  $('stamp').textContent='更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
 }
 async function refresh(){
   const n=++reading;
@@ -80,13 +110,8 @@ async function refresh(){
   try{
     const next=await api('directory');
     if(n!==reading)return;
-    db=next;
-    $('demo').hidden=!db.demo;
+    setDirectory(next);
     $('error').hidden=true;
-    const value=$('instance').value;
-    $('instance').replaceChildren(option('全部实例',''),...db.instances.map(i=>option(instanceName(i),i.id)));
-    if(inst(value))$('instance').value=value;
-    $('stamp').textContent='更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
     render();
   }catch(e){err(e,'error');$('add').disabled=true;}
   finally{$('reload').disabled=false;}
@@ -141,7 +166,13 @@ function viewGrant([a,b]){
 function render(){
   if(!db)return;
   const book=tab==='book';
-  for(const t of ['book','pairs']){if(t===tab)$(t).setAttribute('aria-current','page');else $(t).removeAttribute('aria-current');}
+  for(const t of ['book','pairs','resources']){if(t===tab)$(t).setAttribute('aria-current','page');else $(t).removeAttribute('aria-current');}
+  const inventory=tab==='resources';
+  $('contacts').hidden=inventory;
+  $('help').hidden=inventory;
+  $('resource-help').hidden=$('inventory').hidden=!inventory;
+  document.title=(book?'会话通讯录':inventory?'资源看板':'通信授权')+' · AgentHub';
+  if(inventory){resourcePanel.render();return;}
   $('status').hidden=!book;
   $('title').textContent=book?'会话通讯录':'通信授权';
   $('lead').textContent=book?'只显示已登记的会话。添加会话后，需单独授权才能主动发信。':'每个方向单独授权。收到来信后，收件人可凭原信回复一次。';
@@ -210,14 +241,15 @@ function add(){
   name.oninput=check;check();
   const hint=()=>el('div','meta','也可以在目标会话内说「请把当前会话注册到 AgentHub，通信名称用架构设计」。');
   if(!db.instances.length)zone.append(txt('还没有接入实例，请先添加实例并启动网关。'),hint());
-  target.onchange=async()=>{
+  target.onchange=()=>loadCandidates(false);
+  async function loadCandidates(fresh){
     const i=inst(target.value),n=++seq;
     args=null;name.value='';nameField.hidden=true;check();zone.replaceChildren();$('problem').hidden=true;
     if(!i)return;
     if(!i.can_discover){zone.append(txt(errors.NO_GATEWAY),hint());return;}
     zone.append(txt('正在读取可登记的会话…'));
     try{
-      const r=await api('discover',{instance:i.id});
+      const r=await api('discover',{instance:i.id,fresh});
       if(gen!==modalGeneration||n!==seq)return;
       zone.replaceChildren();
       if(!r.sessions.length)zone.append(txt('当前列表没有可添加的会话。空白会话可能还没有进入宿主目录。'),hint());
@@ -242,9 +274,9 @@ function add(){
         zone.append(field('原生会话',search),list);search.oninput();
       }
       if(r.truncated)zone.append(txt('仅展示部分候选。未找到的会话可自行注册。'));
-      if(r.sessions.length)zone.append(btn('重新读取候选','link',()=>target.onchange()));
-    }catch(e){if(gen===modalGeneration&&n===seq){zone.replaceChildren(hint(),btn('重新读取','link',()=>target.onchange()));err(e);}}
-  };
+      zone.append(btn('重新读取候选','link',()=>loadCandidates(true)));
+    }catch(e){if(gen===modalGeneration&&n===seq){zone.replaceChildren(hint(),btn('重新读取','link',()=>loadCandidates(true)));err(e);}}
+  }
 }
 function details(s){
   const i=inst(s.instance),v=db.version;
@@ -305,6 +337,18 @@ dialog.oncancel=()=>modalGeneration++;
 $('reload').append(icon('reload'));$('reload').onclick=refresh;
 $('magnifier').append(icon('find'));
 $('help').onclick=()=>{modal('让会话自行注册',txt('在需要加入的会话中直接说'),el('div','meta','请把当前会话注册到 AgentHub，通信名称用「架构设计」。'),txt('Codex 使用 agent_register，DSH 使用 agenthub_register。用 whoami 查询身份不会自动登记。完成后刷新通讯录，单独设置通信授权。'));$('actions').append(btn('知道了','primary',closeDialog));};
-for(const id of ['book','pairs'])$(id).onclick=()=>{tab=id;resetFilters();render();};
+for(const id of ['book','pairs','resources'])$(id).onclick=()=>{
+  tab=id;
+  if(id==='resources'){
+    reading++;
+    resourcePanel.reset();
+    render();
+    resourcePanel.load(true);
+  }else{
+    resetFilters();
+    render();
+    refresh();
+  }
+};
 $('query').oninput=render;$('instance').onchange=render;$('status').onchange=render;
 refresh();

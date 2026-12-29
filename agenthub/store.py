@@ -42,14 +42,21 @@ def securefile(path, obj):
     with os.fdopen(fd,'w',encoding='utf-8') as f:
         json.dump(obj,f,ensure_ascii=False,indent=2); f.write('\n')
 def connection(root):
+    from . import resources
     p=Path(root)/'hub.sqlite3'
     need(p.is_file(),'NOT_INITIALIZED','Run admin init first',503)
     db=sqlite3.connect(str(p),timeout=10,isolation_level=None)
-    db.row_factory=sqlite3.Row
-    db.execute('PRAGMA foreign_keys=ON')
-    db.execute('PRAGMA busy_timeout=10000')
-    db.execute('PRAGMA synchronous=FULL')
-    return db
+    try:
+        db.row_factory=sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        db.execute('PRAGMA busy_timeout=10000')
+        db.execute('PRAGMA synchronous=FULL')
+        if scalar(db,"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sessions'"):
+            resources.ensure_schema(db)
+        return db
+    except BaseException:
+        db.close()
+        raise
 
 @contextlib.contextmanager
 def transaction(db):
@@ -90,6 +97,7 @@ CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,at REAL 
 """
 DEFAULTS={'schema':'1','version':'1','paused':'0','policy_ttl':'60','lease_seconds':'60','queue_ttl':'604800','queue_capacity':'1000','attempt_limit':'5','rate_count':'30','rate_seconds':'60','chain_limit':'8','purge_after':'604800','driver_ttl':'15'}
 def initialize(root):
+    from . import resources
     root=Path(root)
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     p=root/'hub.sqlite3'
@@ -99,6 +107,7 @@ def initialize(root):
     try:
         db.execute('PRAGMA journal_mode=WAL')
         db.executescript(SCHEMA)
+        resources.ensure_schema(db)
         adm=token()
         with transaction(db):
             db.executemany('INSERT INTO meta VALUES(?,?)',list(DEFAULTS.items())+[('admin_digest',digest(adm))])
@@ -179,10 +188,12 @@ def invalidate(db,condition,params,reason,now):
         reason=?,lease=NULL,lease_until=NULL,updated=? WHERE ({condition})
         AND state IN ('accepted','waiting_peer','delivering','retry_scheduled')""",(reason,now,*params))
 def lifecycle(db,uid,state,now):
+    from . import resources
     need(state in ('active','archived','retired'),'INVALID')
     old=scalar(db,'SELECT state FROM sessions WHERE uid=?',(uid,))
     need(old and old!='retired','BAD_UID','Unknown or permanently retired')
     db.execute('UPDATE sessions SET state=? WHERE uid=?',(state,uid))
+    resources.session_state(db,uid,state,now)
     if state=='retired':
         db.execute('DELETE FROM grants WHERE source=? OR target=?',(uid,uid))
         invalidate(db,'source=? OR target=? OR root_src=? OR root_dst=?',(uid,uid,uid,uid),'address_retired',now)
@@ -192,6 +203,8 @@ def lifecycle(db,uid,state,now):
             reason='address_archived',lease=NULL,lease_until=NULL,updated=? WHERE (source=? OR target=?) AND state='delivering'""",(now,uid,uid))
     bump(db);event(db,now,'session',uid,state)
 def sweep(db,now):
+    from . import resources
+    resources.sweep(db,now)
     db.execute("""UPDATE messages SET state=CASE WHEN started=1 THEN 'uncertain' ELSE 'waiting_peer' END,
      reason=CASE WHEN started=1 THEN 'ack_missing' ELSE 'lease_expired_before_begin' END,
      lease=NULL,lease_until=NULL,updated=? WHERE state='delivering' AND lease_until<=?""",(now,now))

@@ -13,11 +13,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import gateway, store as st
+from . import resources
 
 ASSETS = Path(__file__).parent / "web"
 ROUTES = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"),
+          "/resources.js": ("resources.js", "text/javascript"),
+          "/resources.css": ("resources.css", "text/css"),
           "/ui.css": ("ui.css", "text/css")}
 TTL = 180
+DISCOVERY_GATEWAY_TIMEOUT = 16
+DISCOVERY_ERRORS = {
+    "DISCOVERY_TIMEOUT": 504,
+    "DRIVER_UNAVAILABLE": 503,
+    "DRIVER_CHANGED": 409,
+    "DISCOVERY_UNSUPPORTED": 501,
+    "DISCOVERY_UNAVAILABLE": 503,
+    "INVALID_DISCOVERY": 502,
+}
 
 
 def only(obj, *fields):
@@ -29,8 +41,9 @@ label = st.registration_label
 
 class AddressBook:
     """The browser cannot provide a gateway URL, bearer, or unverified native ID."""
-    def __init__(self, root, files=(), demo=False):
+    def __init__(self, root, files=(), demo=False, runtime=None):
         self.root = Path(root).resolve()
+        self.runtime = runtime
         self.key = secrets.token_bytes(32)
         self.targets = {}
         self.demo = demo
@@ -74,10 +87,11 @@ class AddressBook:
                 "SELECT uid,short,instance,native,display,workspace,state FROM sessions ORDER BY display,short")]
             grants = [list(r) for r in db.execute("SELECT source,target FROM grants ORDER BY source,target")]
             return dict(instances=instances, sessions=sessions, grants=grants, demo=self.demo,
-                        version=st.num(db, "version"))
+                        version=st.num(db, "version"), runtime=self.runtime() if self.runtime else None)
 
-    def fetch(self, instance):
+    def fetch(self, instance, *, fresh=True):
         """No network I/O inside a SQLite transaction. Discovery is strictly on demand."""
+        st.need(type(fresh) is bool, "INVALID")
         if self.demo:
             with self.database() as db:
                 prefix = st.scalar(db, "SELECT prefix FROM instances WHERE id=?", (instance,))
@@ -89,10 +103,16 @@ class AddressBook:
         with self.database() as db:
             st.need(self.owns(db, instance, token), "WRONG_GATEWAY", status=403)
         try:
-            result = gateway.http_json(f"http://127.0.0.1:{port}/operator/discover",
-                                       gateway.discovery_token(token), {}, timeout=10)
+            result = gateway.request_discovery(
+                gateway.http_json, f"http://127.0.0.1:{port}/operator/discover",
+                gateway.discovery_token(token), fresh=fresh, timeout=DISCOVERY_GATEWAY_TIMEOUT)
+        except (gateway.TransportTimeout, TimeoutError):
+            raise st.Fault("DISCOVERY_TIMEOUT", status=504) from None
+        except gateway.TransportError:
+            raise st.Fault("GATEWAY_UNAVAILABLE", status=503) from None
         except gateway.RPCError as exc:
-            raise st.Fault("DISCOVERY_FAILED", status=503) from exc
+            code = exc.code if exc.code in DISCOVERY_ERRORS else "DISCOVERY_FAILED"
+            raise st.Fault(code, status=DISCOVERY_ERRORS.get(code,503)) from None
         only(result, "sessions", "truncated")
         rows = result["sessions"]
         st.need(type(rows) is list and len(rows) <= 100 and type(result["truncated"]) is bool, "BAD_DIRECTORY")
@@ -109,8 +129,8 @@ class AddressBook:
     def sign(self, instance, row, expires):
         return hmac.digest(self.key, st.dump([instance,row,expires]).encode(), "sha256").hex()
 
-    def discover(self, instance):
-        result = self.fetch(instance)
+    def discover(self, instance, *, fresh=True):
+        result = self.fetch(instance, fresh=fresh)
         expires = int(time.time()) + TTL
         with self.database() as db:
             known = {r["native"] for r in db.execute("SELECT native FROM sessions WHERE instance=?", (instance,))}
@@ -128,7 +148,7 @@ class AddressBook:
                 and type(ticket) is str and ticket.isascii() and len(ticket)==64, "STALE_SELECTION", status=409)
         # Check again against the actual driver. Renames, moves and lost sessions
         # require a new choice. No discovery records are stored in the hub.
-        rows = self.fetch(instance)["sessions"]
+        rows = self.fetch(instance, fresh=True)["sessions"]
         row = next((r for r in rows if r["native"] == native), None)
         st.need(row and hmac.compare_digest(ticket, self.sign(instance, row, expires)),
                 "STALE_SELECTION", status=409)
@@ -173,12 +193,16 @@ class AddressBook:
 
     def dispatch(self, op, data):
         st.need(type(data) is dict, "INVALID")
+        if op == "resource":
+            with self.database() as db:
+                return resources.admin(db, data, time.time())
         if op == "directory":
             only(data)
             return self.directory()
         if op == "discover":
-            only(data, "instance")
-            return self.discover(st.textfield(data["instance"],"instance",128))
+            st.need(set(data) in ({"instance"},{"instance","fresh"}), "INVALID")
+            return self.discover(st.textfield(data["instance"],"instance",128),
+                                 fresh=data.get("fresh",True))
         if op == "register":
             return self.register(data)
         if op in {"rename","state","pair"}:
@@ -193,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        self.connection.settimeout(12)
+        self.connection.settimeout(DISCOVERY_GATEWAY_TIMEOUT + 2)
 
     def reply(self, code, obj, mime="application/json"):
         payload = obj if isinstance(obj,bytes) else st.dump(obj).encode()
@@ -224,7 +248,8 @@ class Handler(BaseHTTPRequestHandler):
                     hmac.compare_digest(self.headers["Authorization"].encode(), self.server.auth),
                     "FORBIDDEN",status=403)
             size = self.headers.get("Content-Length","")
-            st.need(size.isascii() and size.isdigit() and len(size)<6 and 0<int(size)<=8192 and
+            limit = 192*1024 if self.path == '/api/resource' else 8192
+            st.need(size.isascii() and size.isdigit() and len(size)<=6 and 0<int(size)<=limit and
                     len(self.headers.get_all("Content-Length",[]))==1 and not self.headers.get("Transfer-Encoding")
                     and self.headers.get_content_type()=="application/json", "INVALID")
             data = json.loads(self.rfile.read(int(size)).decode('utf-8'))
@@ -263,6 +288,7 @@ def demo_book(root):
                                     display=title,workspace=work),now)["uid"])
         for i,j in [(0,1),(1,0),(0,3),(2,4)]:
             st.grant(db,members[i],members[j],True,now)
+        resources.seed_demo(db, members, now)
     return AddressBook(root,demo=True)
 
 

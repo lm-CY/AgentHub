@@ -89,15 +89,23 @@ try{
      const [m]=await once(process,'message');
      if(m.op==='stop')break;
      if(m.op==='check_manual'){
-       process.send({identity:await run('whoami',{},candidate),peers:await run('list',{},candidate)});
+       process.send({identity:await run('whoami',{},candidate),peers:(await run('list',{},candidate)).items});
      }else if(m.op==='observed'){
        const target=m.other?b:agent;
        await until(()=>observed(target.id,m.text)&&target.status==='idle','DSH observed '+m.text);
        for(const source of [agent,...others])if(source.id!==target.id)assert(!observed(source.id,m.text));
        process.send({observed:target.id});
      }else{
-       assert(['list','send','reply','status'].includes(m.op));
-       process.send(await run(m.op,m.args,m.other?b:agent));
+       if(m.op.startsWith('resource_')){
+         const {results:[{result}]}=await ctx.tools.execute({agent:m.other?b:agent,signal:AbortSignal.timeout(8000),
+           calls:[{type:'tool-call',id:'resource-'+crypto.randomUUID(),name:'agenthub_'+m.op,arguments:JSON.stringify(m.args)}]});
+         assert.equal(result.isError,false,JSON.stringify(result.error));
+         assert.deepEqual(JSON.parse(result.content[0].text),result.value);
+         process.send(result.value);
+       }else{
+         assert(['list','send','reply','status'].includes(m.op));
+         process.send(await run(m.op,m.args,m.other?b:agent));
+       }
      }
    }
    process.disconnect();
@@ -122,20 +130,31 @@ try{
  service('agenthub.server','--root',join(temp,'hub'),'--port',String(hubPort));await until(async()=> (await fetch('http://127.0.0.1:'+hubPort+'/health')).ok,'hub health');
  service('agenthub.gateway','--config',dshFile);service('agenthub.gateway','--config',peerFile);
  for(const port of [dshPort,peerPort])await until(async()=> (await fetch('http://127.0.0.1:'+port+'/health')).ok,'gateway health');
- apply(host,{gatewayFile:dshFile});assert.equal(tools.size,6);
+ apply(host,{gatewayFile:dshFile});assert.equal(tools.size,14);
  const agent=ctx.agents.get(id),run=(name,args)=>tools.get('agenthub_'+name).execute(args,{agent});
  assert.equal((await run('whoami',{})).registered,false);
  await assert.rejects(run('list',{}),{code:'NOT_REGISTERED'});
+ await assert.rejects(run('resource_status',{}),{code:'NOT_REGISTERED'});
  assert.deepEqual(admin('directory'),[]);
  const dsh=await run('register',{name:'synthetic duplicate',workspace:'fixture'});
  const identity=await run('whoami',{});
  assert.equal(identity.registered,true);assert.equal(identity.uid,dsh.uid);assert.equal(identity.short,dsh.short);
  assert(!('native' in identity));
  assert.deepEqual(admin('permissions'),[]);
- assert.deepEqual((await run('list',{})).map(s=>s.uid),[dsh.uid]);
+ const list=async args=>{
+   const {results:[{result}]}=await ctx.tools.execute({agent,signal:AbortSignal.timeout(8000),
+     calls:[{type:'tool-call',id:'list-'+crypto.randomUUID(),name:'agenthub_list',arguments:JSON.stringify(args)}]});
+   assert.equal(result.isError,false,JSON.stringify(result.error));
+   assert.deepEqual(JSON.parse(result.content[0].text),result.value);
+   return result.value.items.map(s=>s.uid).sort();
+ };
+ assert.deepEqual(await list({}),[dsh.uid]);
+ assert.deepEqual(await list({query:'nothing-like-this'}),[]);
  console.log('Native DSH tools: whoami and denied list left directory empty; explicit registration granted no access.');
  const peer=makeClient(peerFile),records=[];peerDriver=await serveDriver(peer,async(native,envelope)=>{records.push({native,envelope});return{outcome:'accepted',persisted:true,method:'synthetic-peer',wake:'requested'};});
  const peerID='peer-native-fixture';const p=await peer.rpc('register',peerID,{display:'synthetic duplicate',workspace:'fixture'});admin('allow',dsh.uid,p.uid);admin('allow',p.uid,dsh.uid);
+ assert.deepEqual(await list({query:'synthetic duplicate'}),[p.uid,dsh.uid].sort());
+ console.log('PASS DSH kernel ToolsService.execute: validated and rendered self, empty and authorized cross-instance lists');
  const send=await run('send',{to:p.uid,body:'plugin actual tool sends',request_id:'req-plugin-send',native:b.id});
  await until(()=>records.find(r=>r.envelope.body==='plugin actual tool sends'),'peer record');assert.equal(records[0].native,peerID);assert.equal(records[0].envelope.from_uid,dsh.uid);
  await peer.rpc('reply',peerID,{ref:send.id,body:'peer sends exact reply',request_id:'req-plugin-reply'});

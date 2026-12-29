@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {serveDriver} from './common.mjs';
-import {discoverDsh} from './dsh/discovery.mjs';
+import {createDshDiscovery,discoverDsh} from './dsh/discovery.mjs';
 import {discoverCodex} from './codex/queue-service.mjs';
 
 async function fixture(t,discover){
@@ -95,6 +95,90 @@ test('DSH embedded host can list only known live top-level sessions',async()=>{
   ]}};
   assert.deepEqual((await discoverDsh({get:k=>services[k]})).sessions,
     [{native:'live',display:'DSH · live',workspace:'C:\\项目'}]);
+});
+
+test('explicit preview only; timeout gets its own sanitized HTTP reply',async t=>{
+  const flags=[];
+  const get=await fixture(t,async options=>{
+    flags.push(options.fresh);
+    throw Object.assign(Error('secret title'),{code:'DISCOVERY_TIMEOUT'});
+  });
+  for(const body of [{},{fresh:true},{fresh:false}])
+    assert.deepEqual(await get(body),{status:504,ok:false,error:'DISCOVERY_TIMEOUT'});
+  assert.equal((await get({fresh:0})).status,400);
+  assert.deepEqual(flags,[true,true,false]);
+});
+
+function headerHost() {
+  const records=['hot','cold','fallback','untitled','denied','archived','old','nested','child','foreign','no-path']
+    .map(id=>({header:{id,cwd:'project'},live:id==='hot'}));
+  records[6].formatStatus='migration-required';
+  records[7].header.delegationDepth=1;
+  records[8].header.origin='subagent';
+  records[9].header.parentSession='cold';
+  delete records[10].header.cwd;
+  const decoded=[];
+  const services={
+    sessionQuery:{listSessions:async()=>records},
+    remoteAccess:{allows:({kind,id})=>kind==='session'&&id!=='denied'},
+    sessionController:{list:async()=>assert.fail('slow path'),resolveAgent:()=>assert.fail('woke session')},
+    workspaceRegistry:{archivedSessionIds:['archived']},
+    sessions:{get:id=>id==='hot'?{id}:undefined},
+    sessionTitle:{get:()=>({source:{kind:'provider'},title:'已加载标题'})},
+    sessionData:{getStatesFromCache(h,keys){
+      assert.deepEqual(keys,['titleSnapshot']);decoded.push(h.id);
+      if(h.id==='untitled')throw Error('missing cache');
+      const snapshot=h.id==='cold'?{source:{kind:'user'},title:'缓存标题'}:
+          {source:{kind:'fallback'},title:'secret prompt'};
+      return {states:{titleSnapshot:snapshot}};
+    }}
+  };
+  return {ctx:{get:k=>services[k]},services,records,decoded};
+}
+
+test('header-first discovery decodes only permitted cold top-level rows, never fallback bodies',async()=>{
+  const {ctx,decoded}=headerHost();
+  const rows=(await discoverDsh(ctx)).sessions;
+  assert.deepEqual(rows.map(x=>x.display),['已加载标题','缓存标题','DSH · fallback','DSH · untitled']);
+  assert.deepEqual(decoded,['cold','fallback','untitled']);
+});
+
+test('preview cache rechecks policy and archive, registration reads live, no stale after errors',async()=>{
+  const {ctx,services,decoded,records}=headerHost();
+  const discover=createDshDiscovery(ctx);
+  await discover({fresh:false});
+  services.workspaceRegistry.archivedSessionIds.push('hot');
+  services.remoteAccess.allows=({id})=>id==='untitled';
+  assert.deepEqual((await discover({fresh:false})).sessions.map(r=>r.native),['untitled']);
+  assert.equal(decoded.length,3);
+  records.pop();records.splice(3,1);
+  assert.deepEqual((await discover()).sessions,[]);
+  services.sessionQuery.listSessions=async()=>{throw Error('failure');};
+  await assert.rejects(discover({fresh:true}),/failure/);
+  await assert.rejects(discover({fresh:false}),/failure/);
+});
+
+test('no bypass when host authority is missing, refused or broken',async()=>{
+  const {ctx,services,decoded}=headerHost();
+  services.remoteAccess.allows=()=>{throw Error('denied')};
+  await assert.rejects(discoverDsh(ctx),/denied/);
+  delete services.remoteAccess;
+  services.sessionController.list=async()=>({items:[{sessionId:'cold',projections:{values:{title:'secret'}}}]});
+  assert.equal((await discoverDsh(ctx)).sessions[0].display,'DSH · cold');
+  assert.equal(decoded.length,0);
+  delete services.workspaceRegistry;
+  await assert.rejects(discoverDsh(ctx),/archive/);
+});
+
+test('driver deadline aborts a hung listing and subsequent calls recover',async()=>{
+  const {ctx,services}=headerHost();
+  let captured;
+  services.sessionQuery.listSessions=signal=>{captured=signal;return new Promise(()=>{});};
+  const discover=createDshDiscovery(ctx,{timeoutMs:30});
+  await assert.rejects(discover(),{code:'DISCOVERY_TIMEOUT'});
+  assert.equal(captured.aborted,true);
+  services.sessionQuery.listSessions=async()=>[];
+  assert.deepEqual((await discover()).sessions,[]);
 });
 
 test('Codex discovery requests one filtered metadata page, no history or preview leaks',async t=>{
